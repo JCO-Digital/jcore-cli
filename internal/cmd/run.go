@@ -108,11 +108,13 @@ func prepareStart(cmd *cobra.Command, projectDir string) bool {
 		return false
 	}
 
-	// Create every folder the compose files bind-mount that doesn't
-	// exist yet, before docker itself does — as root, leaving it
-	// unwritable by build scripts running as a normal user.
+	// Create every folder docker compose would create, before docker
+	// itself does - as root, leaving it unwritable by build scripts
+	// running as a normal user - and refuse to start on folders that
+	// already aren't writable.
 	if err := project.EnsureComposeMountedFolders(projectDir); err != nil {
-		fmt.Printf("Error creating compose-mounted folders: %v\n", err)
+		fmt.Printf("Error: %v\n", err)
+		fmt.Println("Aborting start.")
 		return false
 	}
 	return true
