@@ -95,13 +95,23 @@ Starts the WordPress environment for the current project.
   multisite subsites) to nginx.
 - Starts the proxy if it isn't running. If an older jcore's project still
   holds ports 80/443, it offers to stop that project first.
-- Defines `AUTOMATIC_UPDATER_DISABLED` in `wp-config.php`, since wp-cron
-  now really runs locally and a production database brings its plugin
-  auto-update settings along. WordPress core and `wp-config.php` live in
-  the project's `wordpress` Docker volume, so this runs in a throwaway
-  `wordpress` container; it's skipped on the very first start, when there's
-  no `wp-config.php` yet. Change `wp-config.php` with
-  `jcore run wp config set …`.
+- Writes the container entrypoints, scripts and nginx config to
+  `.jcore/config`, from copies built into jcore, so every project runs the
+  current ones. Projects customise them with hooks: `.config/entrypoint.d/*.sh`
+  run in the `wordpress` container once WordPress is installed (e.g. for
+  extra `wp config set` constants), and `.config/nginx/server.d/*.conf` are
+  included in the nginx `server` block. A project's own copy in `.config`
+  (from before jcore generated them) is used instead when it has local
+  changes, with a warning; one without changes is reported as no longer
+  used. jcore never deletes them, since teammates on an older jcore still
+  use them.
+- The built-in entrypoint defines `AUTOMATIC_UPDATER_DISABLED` in
+  `wp-config.php`, since wp-cron now really runs locally and a production
+  database brings its plugin auto-update settings along. When the project's
+  own, older entrypoint runs instead, jcore defines it before start, in a
+  throwaway `wordpress` container (WordPress core and `wp-config.php` live
+  in the project's `wordpress` Docker volume). Change `wp-config.php` with
+  `jcore run wp config set …`, or an `entrypoint.d` hook.
 - If the project still has `.jcore/wordpress`, where WordPress core lived
   before it moved into the volume, prints how to delete it.
 - Runs `docker compose up`, and prints the site, Adminer
