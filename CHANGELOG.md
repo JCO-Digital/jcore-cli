@@ -1,5 +1,11 @@
 # Changelog
 
+### v4.11.0-beta.3 (2026-12-01)
+
+#### Features
+
+- container: generate entrypoints and nginx config on every start (b423253)
+
 ### v4.11.0-beta.2 (2026-12-01)
 
 #### Features
