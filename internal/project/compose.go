@@ -2,10 +2,8 @@ package project
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -79,7 +77,7 @@ func ResolveComposeFiles(projectDir string) (ComposeSetup, error) {
 	if unmodified {
 		return ComposeSetup{
 			Files:  []string{GeneratedComposeFile},
-			Notice: "docker-compose.yml is no longer used: jcore generates compose.jcore.yml instead. It has no local changes, so it can be deleted.",
+			Notice: "docker-compose.yml is no longer used: jcore generates compose.jcore.yml instead. It has no local changes, so it can be deleted with `jcore tidy`.",
 		}, nil
 	}
 	return ComposeSetup{
@@ -171,19 +169,4 @@ func mappingValue(m *yaml.Node, key string) *yaml.Node {
 		}
 	}
 	return nil
-}
-
-// composeFileIgnoreNotice returns a hint to add the generated compose file
-// to .gitignore if projectDir is a git repository that doesn't ignore it,
-// as is the case for any project older than the file.
-func composeFileIgnoreNotice(projectDir string) string {
-	cmd := exec.Command("git", "check-ignore", "-q", GeneratedComposeFile)
-	cmd.Dir = projectDir
-	// Exit code 1 means "not ignored"; anything else (ignored, not a git
-	// repository, no git) needs no hint.
-	var exitErr *exec.ExitError
-	if err := cmd.Run(); errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
-		return "Add /" + GeneratedComposeFile + " to .gitignore: jcore generates it on every start."
-	}
-	return ""
 }

@@ -130,7 +130,11 @@ Starts the WordPress environment for the current project.
   one) and the proxy override. A project's own `docker-compose.yml` is
   ignored when it matches its stored checksum; with local changes it's used
   instead of the generated file, with a warning, until the project has the
-  `mounts` setting or a `compose.override.yml`. It's never deleted.
+  `mounts` setting or a `compose.override.yml`. It's never deleted
+  automatically (see `tidy`).
+- Makes sure git ignores the files jcore generates (`compose.jcore.yml`,
+  `.jcore/` and `.env`), adding any missing ones to `.gitignore`. If one is
+  already committed, it says how to untrack it.
 - Also parses the compose files itself and creates every path Docker would
   otherwise create as root the moment a container starts, leaving it
   unwritable by build scripts running as a normal user:
