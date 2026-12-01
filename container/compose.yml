@@ -65,7 +65,7 @@ services:
     env_file: .env
     volumes:
       - .:/project
-      - ./.jcore/wordpress:/var/www/html
+      - wordpress:/var/www/html
       - ./.jcore/php.ini:/usr/local/etc/php/php.ini
       - ./wp-content:/var/www/html/wp-content
       - ./vendor:/var/www/html/vendor
@@ -110,7 +110,7 @@ services:
       - db
       - wordpress
     volumes:
-      - ./.jcore/wordpress:/var/www/html
+      - wordpress:/var/www/html
       - ./.jcore/ssl:/etc/ssl
       - ./wp-content:/var/www/html/wp-content
       - ./.config/nginx:/etc/nginx/conf.d/
@@ -122,3 +122,8 @@ services:
 
 volumes:
   db:
+  # WordPress core (the webroot), shared by wordpress and web. Kept in a
+  # volume rather than bind-mounted from the project: nothing on the host
+  # needs it, and docker would create the mount points of the wp-content
+  # and vendor bind mounts inside it as root.
+  wordpress:

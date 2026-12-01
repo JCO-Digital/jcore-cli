@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -336,4 +337,28 @@ func ComposeExecOutput(projectDir string, service string, cmdParts []string, std
 
 	err := cmd.Run()
 	return stdout.String(), stderr.String(), err
+}
+
+// VolumeExists reports whether a docker volume with this name exists.
+func VolumeExists(name string) (bool, error) {
+	cmd := exec.Command("docker", "volume", "inspect", name)
+	if err := cmd.Run(); err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+// ComposeRunOneOff runs entrypoint with args in a new, throwaway container
+// of a service (docker compose run --rm --no-deps -T), without starting
+// the services it depends on, and returns its combined output.
+func ComposeRunOneOff(projectDir, service, entrypoint string, args []string) (string, error) {
+	args = append([]string{"compose", "run", "--rm", "--no-deps", "-T", "--entrypoint", entrypoint, service}, args...)
+	cmd := exec.Command("docker", args...)
+	cmd.Dir = projectDir
+	out, err := cmd.CombinedOutput()
+	return string(out), err
 }

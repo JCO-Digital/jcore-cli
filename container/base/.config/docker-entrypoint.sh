@@ -8,6 +8,13 @@ fail() {
   exit 1
 }
 
+# WordPress core lives in a named volume. Docker only gives a new volume
+# the image's ownership of the webroot if this container mounts it first;
+# take it back if another container got there first.
+if [[ ! -w "$WEBROOT" ]]; then
+  sudo -n chown jcore:jcore "$WEBROOT" || fail "the webroot $WEBROOT isn't writable."
+fi
+
 # Create Private / Public key if it doesn't exist
 if [ ! -f ~/.ssh/id_ed25519 ]; then
   ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519 -P ""

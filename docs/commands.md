@@ -95,9 +95,15 @@ Starts the WordPress environment for the current project.
   multisite subsites) to nginx.
 - Starts the proxy if it isn't running. If an older jcore's project still
   holds ports 80/443, it offers to stop that project first.
-- Defines `AUTOMATIC_UPDATER_DISABLED` in `.jcore/wordpress/wp-config.php`,
-  since wp-cron now really runs locally and a production database brings
-  its plugin auto-update settings along.
+- Defines `AUTOMATIC_UPDATER_DISABLED` in `wp-config.php`, since wp-cron
+  now really runs locally and a production database brings its plugin
+  auto-update settings along. WordPress core and `wp-config.php` live in
+  the project's `wordpress` Docker volume, so this runs in a throwaway
+  `wordpress` container; it's skipped on the very first start, when there's
+  no `wp-config.php` yet. Change `wp-config.php` with
+  `jcore run wp config set …`.
+- If the project still has `.jcore/wordpress`, where WordPress core lived
+  before it moved into the volume, prints how to delete it.
 - Runs `docker compose up`, and prints the site, Adminer
   (`http://adminer.<localDomain>`) and mail (`http://mail.<localDomain>`)
   URLs.
@@ -115,13 +121,19 @@ Starts the WordPress environment for the current project.
   ignored when it matches its stored checksum; with local changes it's used
   instead of the generated file, with a warning, until the project has the
   `mounts` setting or a `compose.override.yml`. It's never deleted.
-- Also parses the compose files itself and creates any project-relative
-  bind-mount folder it declares (e.g. `./wp-content`, `./vendor`, or any
-  custom one a service adds) that doesn't already exist, before starting
-  containers — otherwise Docker creates a missing mount point itself as
-  root the moment a container starts, leaving it unwritable by build
-  scripts running as a normal user. Named volumes, absolute/`~`-relative
-  paths, and anything already present (a folder or a file) are left alone.
+- Also parses the compose files itself and creates every path Docker would
+  otherwise create as root the moment a container starts, leaving it
+  unwritable by build scripts running as a normal user:
+  - bind-mount sources that don't exist yet (e.g. `./wp-content`,
+    `./vendor`, `~/.config/jcore/ssh`, or any custom one a service adds);
+  - mount points inside bind-mounted folders, e.g.
+    `./wp-content/themes/site/build` for a `mounts` entry targeting
+    `/var/www/html/wp-content/themes/site/build`.
+
+  Anything already present (a folder or a file) is left as it is. It then
+  checks those folders are writable (read-only mounts excepted), and aborts
+  the start with a `sudo chown` command to fix them if they aren't, e.g.
+  folders an older jcore let Docker create as root.
 - Activates the configured `theme` (`wp theme activate`) once WordPress is
   actually reachable, running concurrently with the containers coming up
   (retrying for up to 2 minutes, since `docker compose up` blocks in the

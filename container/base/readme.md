@@ -96,7 +96,12 @@ Custom PHP settings can be adjusted in `php.ini`. The default configuration is o
 ### File Structure
 - `wp-content/`: This directory is mapped to the container and contains your themes, plugins, and uploads.
 - `.config/`: Contains Nginx configurations and entrypoint scripts.
-- `.jcore/`: Internal storage for WordPress core files, SSL certificates, and SQL dumps.
+- `.jcore/`: Internal storage for SSL certificates, SQL dumps and other generated files.
+
+WordPress core and `wp-config.php` live in the project's `wordpress` Docker
+volume, not in the project folder. Change `wp-config.php` with
+`jcore run wp config set …`. For editor completion of WordPress functions,
+use the `php-stubs/wordpress-stubs` dev dependency in `composer.json`.
 
 ## Pulling From Production
 
