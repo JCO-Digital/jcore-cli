@@ -1,5 +1,11 @@
 # Changelog
 
+### v4.11.0-beta.2 (2026-12-01)
+
+#### Features
+
+- config: enforce where each setting belongs (a18c183)
+
 ### v4.11.0-beta.1 (2026-12-01)
 
 #### Features
