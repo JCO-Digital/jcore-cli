@@ -219,3 +219,27 @@ func TestRenderThemeFilesUsesTheRealTheme(t *testing.T) {
 		t.Errorf("files taken for user-modified after RenderThemeFiles: %v", modified)
 	}
 }
+
+// The template chosen for a scaffold wins over a configured one, such as
+// the schema default.
+func TestScaffoldProject_ChosenTemplateWins(t *testing.T) {
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+	viper.SetDefault("template", "jcore3")
+	viper.Set("projectName", "test-project")
+
+	dir := t.TempDir()
+	if err := ScaffoldProject(dir, "blank"); err != nil {
+		t.Fatalf("ScaffoldProject failed: %v", err)
+	}
+	if got := viper.GetString("template"); got != "blank" {
+		t.Errorf("template = %q, want blank", got)
+	}
+	content, err := os.ReadFile(filepath.Join(dir, "defaults.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(content), `template = "blank"`) {
+		t.Errorf("defaults.toml is not the blank template's:\n%s", content)
+	}
+}

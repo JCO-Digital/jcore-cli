@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/JCO-Digital/jcore/container"
 	"github.com/JCO-Digital/jcore/internal/config"
 	"github.com/JCO-Digital/jcore/internal/logging"
 	"github.com/JCO-Digital/jcore/internal/project"
@@ -173,7 +172,7 @@ func initConfig() {
 	}
 }
 
-// LoadConfigForProject merges every config layer (embedded base defaults,
+// LoadConfigForProject merges every config layer (the schema defaults,
 // global, the project's own defaults.toml, jcore.toml, local) for
 // projectRoot into the global viper singleton, branch-adjusted for
 // projectRoot's currently checked-out git branch. It's exactly what
@@ -186,12 +185,9 @@ func initConfig() {
 func LoadConfigForProject(projectRoot string) {
 	branch := project.CurrentBranch(projectRoot)
 
-	// 1. Set Defaults
-	defaultConfig, err := container.BaseAssets.Open("base/defaults.toml")
-	if err == nil {
-		viper.SetConfigType("toml")
-		_ = viper.MergeConfig(defaultConfig)
-		defaultConfig.Close()
+	// 1. Schema defaults, the lowest-priority layer.
+	for key, value := range config.Defaults() {
+		viper.SetDefault(key, value)
 	}
 
 	// 2. Global Config

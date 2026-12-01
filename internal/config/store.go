@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/JCO-Digital/jcore/container"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -208,8 +207,8 @@ type Resolution struct {
 // Resolve returns the effective value of key, checking every layer in the
 // exact same precedence order the running CLI itself merges them in (see
 // cmd/root.go's initConfig): Local overrides Project (jcore.toml) overrides
-// the project's own defaults.toml overrides Global overrides the embedded
-// base defaults.toml overrides the setting's schema default. Local and
+// the project's own defaults.toml overrides Global overrides the setting's
+// schema default. Local and
 // Project layers are only checked when projectRoot is non-empty. Within
 // each of those files, a "branch-<branch>" table (if present and branch is
 // non-empty) overrides that same file's own top-level values.
@@ -217,8 +216,7 @@ type Resolution struct {
 // Only Local, Project, and Global are scopes the TUI/`config set` can write
 // to — a value sourced from the project defaults.toml or the embedded
 // defaults is still reported as IsDefault (nothing you can override with
-// `config set` is actually setting it), just with the real, non-empty value
-// instead of the (often empty) schema.SettingDef.Default placeholder.
+// `config set` is actually setting it).
 func Resolve(key string, projectRoot string, branch string) (Resolution, error) {
 	key = CanonicalKey(key)
 	if projectRoot != "" {
@@ -243,32 +241,10 @@ func Resolve(key string, projectRoot string, branch string) (Resolution, error) 
 		}
 	}
 
-	if v, ok := embeddedBaseDefaults()[key]; ok {
-		return Resolution{Value: normalizeValue(v), IsDefault: true}, nil
-	}
-
 	if def, ok := Lookup(key); ok && def.Default != nil {
 		return Resolution{Value: def.Default, IsDefault: true}, nil
 	}
 	return Resolution{IsDefault: true}, nil
-}
-
-var embeddedBaseDefaultsCache map[string]any
-
-// embeddedBaseDefaults reads and caches container/base/defaults.toml, the
-// lowest-priority layer merged by every jcore invocation. It's compiled
-// into the binary, so branch overrides don't apply to it.
-func embeddedBaseDefaults() map[string]any {
-	if embeddedBaseDefaultsCache != nil {
-		return embeddedBaseDefaultsCache
-	}
-
-	data := map[string]any{}
-	if raw, err := container.BaseAssets.ReadFile("base/defaults.toml"); err == nil {
-		_ = toml.Unmarshal(raw, &data)
-	}
-	embeddedBaseDefaultsCache = data
-	return data
 }
 
 // projectDefaultsFile reads <projectRoot>/defaults.toml (the per-template

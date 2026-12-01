@@ -337,28 +337,8 @@ func TestResolvePrecedence(t *testing.T) {
 	}
 }
 
-func TestResolveFallsBackToEmbeddedBaseDefaults(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-
-	// wpImage is set in container/base/defaults.toml but not by anything
-	// else here, so it must come from the embedded layer, not the (empty)
-	// schema.SettingDef.Default placeholder.
-	res, err := Resolve("wpImage", "", "")
-	if err != nil {
-		t.Fatalf("Resolve error = %v", err)
-	}
-	if !res.IsDefault {
-		t.Fatalf("Resolve(wpImage) = %+v, want IsDefault true", res)
-	}
-	if res.Value != "jcodigi/wordpress:latest" {
-		t.Fatalf("Resolve(wpImage) = %+v, want value from embedded base defaults.toml", res)
-	}
-}
-
-// TestResolveFallsBackToSchemaDefault checks a setting with no embedded
-// base defaults.toml entry (unlike wpImage) still resolves to its real
-// SettingDef.Default, not a blank value — the specific gap
-// TestDefaultsArePopulated (schema_test.go) guards from the other side.
+// TestResolveFallsBackToSchemaDefault checks a setting set nowhere resolves
+// to its SettingDef.Default, not a blank value.
 func TestResolveFallsBackToSchemaDefault(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 

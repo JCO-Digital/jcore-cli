@@ -66,7 +66,7 @@ var Settings = []SettingDef{
 	// Project
 	{Key: "projectName", Type: TypeString, Category: "Project", Description: "Name of the project."},
 	{Key: "template", Type: TypeString, Default: "jcore3", Category: "Project", ScopeClass: ScopeClassGlobalDefault, Description: "Template used to scaffold new projects."},
-	{Key: "theme", Type: TypeString, Default: "jcore-ilme", Category: "Project", Description: "WordPress theme to install."},
+	{Key: "theme", Type: TypeString, Category: "Project", Description: "WordPress theme to activate. New projects get their template's theme."},
 	{Key: "branch", Type: TypeString, Category: "Project", Description: "Git branch of the theme/plugins to track."},
 
 	// Domains
@@ -169,6 +169,19 @@ func Categories() []string {
 		}
 	}
 	return categories
+}
+
+// Defaults returns every setting's schema default, keyed by setting, for
+// registering as the running CLI's lowest-priority layer. Settings without
+// a default are left out.
+func Defaults() map[string]any {
+	defaults := make(map[string]any)
+	for _, s := range Settings {
+		if s.Default != nil {
+			defaults[s.Key] = s.Default
+		}
+	}
+	return defaults
 }
 
 // InCategory returns the settings belonging to category, in Settings order.
