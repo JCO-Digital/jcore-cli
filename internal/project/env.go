@@ -108,10 +108,15 @@ func GenerateEnvFile(projectDir string) error {
 	if err != nil {
 		return fmt.Errorf("checking %s: %w", LegacyComposeFile, err)
 	}
-	for _, notice := range []string{compose.Notice, composeFileIgnoreNotice(projectDir)} {
-		if notice != "" {
-			fmt.Println(notice)
-		}
+	if compose.Notice != "" {
+		fmt.Println(compose.Notice)
+	}
+	ignoreNotices, err := EnsureGeneratedFilesIgnored(projectDir)
+	if err != nil {
+		fmt.Printf("Warning: checking .gitignore failed: %v\n", err)
+	}
+	for _, notice := range ignoreNotices {
+		fmt.Println(notice)
 	}
 	if err := WriteProxyOverride(projectDir, compose.Files); err != nil {
 		return fmt.Errorf("generating %s: %w", ProxyOverrideRelPath, err)

@@ -130,7 +130,11 @@ Starts the WordPress environment for the current project.
   one) and the proxy override. A project's own `docker-compose.yml` is
   ignored when it matches its stored checksum; with local changes it's used
   instead of the generated file, with a warning, until the project has the
-  `mounts` setting or a `compose.override.yml`. It's never deleted.
+  `mounts` setting or a `compose.override.yml`. It's never deleted
+  automatically (see `tidy`).
+- Makes sure git ignores the files jcore generates (`compose.jcore.yml`,
+  `.jcore/` and `.env`), adding any missing ones to `.gitignore`. If one is
+  already committed, it says how to untrack it.
 - Also parses the compose files itself and creates every path Docker would
   otherwise create as root the moment a container starts, leaving it
   unwritable by build scripts running as a normal user:
@@ -594,6 +598,28 @@ Migrates a legacy JCore project to the current format.
 
 Shows whether the shared proxy is running, and each running JCore project
 with its site, Adminer and mail URLs.
+
+## `tidy [--yes]`
+
+Deletes the project files jcore has replaced and no longer uses, when they
+have no local changes (they match their stored checksum), so nothing is lost:
+
+- `docker-compose.yml`, replaced by the generated `compose.jcore.yml`;
+- the entrypoints, scripts and nginx config in `.config`, now generated in
+  `.jcore/config` on every start;
+- the legacy pull scripts in `.config/scripts`, replaced by `jcore pull`
+  (kept while a `*PullLegacy` setting uses them).
+
+Files with local changes are never deleted: jcore keeps using them and warns
+about them on start. Files jcore merely stopped scaffolding (a build script,
+say) aren't touched either, since the project may still use them. While a
+customised `docker-compose.yml` is in use, nothing in `.config` is deleted.
+
+Older jcore versions still use these files, so only tidy a project once
+everyone on it runs jcore 4.11 or later. It lists the files and asks before
+deleting them; `--yes`/`-y` skips the question, and without a terminal it
+only lists them. The deletions are left for you to commit. Unlike `clean`,
+it never touches containers, volumes or the database.
 
 ## `clean [all|docker]`
 

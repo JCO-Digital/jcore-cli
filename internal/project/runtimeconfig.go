@@ -55,29 +55,76 @@ type RuntimeConfig struct {
 // it. Otherwise the project's .config/nginx/server.d/*.conf are copied
 // next to the built-in config, which includes them.
 func WriteRuntimeConfig(projectDir string, data TemplateData) (RuntimeConfig, error) {
-	var result RuntimeConfig
+	sources, err := classifyRuntimeConfig(projectDir)
+	if err != nil {
+		return RuntimeConfig{}, err
+	}
 	dest := filepath.Join(projectDir, RuntimeConfigRelDir)
 
 	// Files are rewritten in place rather than the folder recreated: it's
 	// bind-mounted into running containers. Only the nginx folder is
 	// emptied first, since nginx loads every *.conf in it.
 	if err := os.MkdirAll(filepath.Join(dest, "nginx"), 0755); err != nil {
-		return result, err
+		return sources.RuntimeConfig, err
 	}
 	if err := emptyDir(filepath.Join(dest, "nginx")); err != nil {
-		return result, err
+		return sources.RuntimeConfig, err
+	}
+	if sources.customNginx {
+		err = copyLegacyNginx(projectDir, dest, data)
+	} else {
+		err = copyNginxServerDir(projectDir, dest)
+	}
+	if err != nil {
+		return sources.RuntimeConfig, err
 	}
 
-	customNginx, err := hasLocalChanges(projectDir, path.Join(LegacyConfigRelDir, "nginx/site.conf"))
-	if err != nil {
-		return result, err
-	}
-	if customNginx {
-		if err := copyLegacyNginx(projectDir, dest, data); err != nil {
-			return result, err
+	for _, rel := range sources.files {
+		if sources.customNginx && strings.HasPrefix(rel, "nginx/") {
+			continue // copied along with the whole folder
 		}
-	} else if err := copyNginxServerDir(projectDir, dest); err != nil {
-		return result, err
+		var content []byte
+		if sources.useLegacy[rel] {
+			content, err = os.ReadFile(filepath.Join(projectDir, LegacyConfigRelDir, filepath.FromSlash(rel)))
+		} else {
+			content, err = container.RuntimeAssets.ReadFile("runtime/" + rel)
+		}
+		if err != nil {
+			return sources.RuntimeConfig, err
+		}
+		if slices.Contains(templatedRuntimeFiles, rel) {
+			if content, err = renderTemplate(rel, content, data); err != nil {
+				return sources.RuntimeConfig, fmt.Errorf("rendering %s: %w", rel, err)
+			}
+		}
+		if err := writeRuntimeFile(filepath.Join(dest, filepath.FromSlash(rel)), content); err != nil {
+			return sources.RuntimeConfig, err
+		}
+	}
+	return sources.RuntimeConfig, nil
+}
+
+// runtimeSources is where each built-in runtime file comes from in a
+// project (see WriteRuntimeConfig).
+type runtimeSources struct {
+	RuntimeConfig
+	// files lists every built-in runtime file, relative to container/runtime.
+	files []string
+	// useLegacy marks the files whose project copy in .config is used.
+	useLegacy map[string]bool
+	// customNginx is true when the project's whole .config/nginx folder is
+	// used, because its site.conf has local changes.
+	customNginx bool
+}
+
+// classifyRuntimeConfig works out, without writing anything, which of the
+// project's own .config files are used instead of the built-in ones, and
+// which are no longer used.
+func classifyRuntimeConfig(projectDir string) (runtimeSources, error) {
+	src := runtimeSources{useLegacy: map[string]bool{}}
+	var err error
+	if src.customNginx, err = hasLocalChanges(projectDir, path.Join(LegacyConfigRelDir, "nginx/site.conf")); err != nil {
+		return src, err
 	}
 
 	err = fs.WalkDir(container.RuntimeAssets, "runtime", func(assetPath string, d fs.DirEntry, err error) error {
@@ -86,44 +133,30 @@ func WriteRuntimeConfig(projectDir string, data TemplateData) (RuntimeConfig, er
 		}
 		rel := strings.TrimPrefix(assetPath, "runtime/")
 		legacyRel := path.Join(LegacyConfigRelDir, rel)
+		src.files = append(src.files, rel)
 
 		isNginx := strings.HasPrefix(rel, "nginx/")
-		useLegacy := customNginx && isNginx
+		useLegacy := src.customNginx && isNginx
 		if !isNginx {
 			if useLegacy, err = hasLocalChanges(projectDir, legacyRel); err != nil {
 				return err
 			}
 		}
+		src.useLegacy[rel] = useLegacy
 		switch {
 		case useLegacy && isNginx:
-			// Copied along with the whole folder; site.conf decided it.
+			// The whole folder is used; site.conf decided it.
 			if rel == "nginx/site.conf" {
-				result.InUse = append(result.InUse, legacyRel)
+				src.InUse = append(src.InUse, legacyRel)
 			}
-			return nil
 		case useLegacy:
-			result.InUse = append(result.InUse, legacyRel)
+			src.InUse = append(src.InUse, legacyRel)
 		case fileExists(projectDir, filepath.FromSlash(legacyRel)):
-			result.Unused = append(result.Unused, legacyRel)
+			src.Unused = append(src.Unused, legacyRel)
 		}
-
-		var content []byte
-		if useLegacy {
-			content, err = os.ReadFile(filepath.Join(projectDir, filepath.FromSlash(legacyRel)))
-		} else {
-			content, err = container.RuntimeAssets.ReadFile(assetPath)
-		}
-		if err != nil {
-			return err
-		}
-		if slices.Contains(templatedRuntimeFiles, rel) {
-			if content, err = renderTemplate(rel, content, data); err != nil {
-				return fmt.Errorf("rendering %s: %w", rel, err)
-			}
-		}
-		return writeRuntimeFile(filepath.Join(dest, filepath.FromSlash(rel)), content)
+		return nil
 	})
-	return result, err
+	return src, err
 }
 
 // hasLocalChanges reports whether the project file at relPath exists and
@@ -237,7 +270,7 @@ func runtimeConfigNotices(rc RuntimeConfig, compose ComposeSetup) []string {
 		notices = append(notices, fmt.Sprintf("Warning: %s has local changes, so jcore still uses it instead of its built-in copy, and it no longer gets updates. Move the project-specific parts into %s, then delete it.%s", f, hook, hint))
 	}
 	if len(rc.Unused) > 0 && !slices.Contains(compose.Files, LegacyComposeFile) {
-		notices = append(notices, fmt.Sprintf("These files are no longer used: jcore generates them in %s on every start. They have no local changes, so they can be deleted once everyone on the project runs jcore 4.11 or later:\n  %s", RuntimeConfigRelDir, strings.Join(rc.Unused, "\n  ")))
+		notices = append(notices, fmt.Sprintf("These files are no longer used: jcore generates them in %s on every start. They have no local changes, so once everyone on the project runs jcore 4.11 or later, delete them with `jcore tidy`:\n  %s", RuntimeConfigRelDir, strings.Join(rc.Unused, "\n  ")))
 	}
 	return notices
 }
