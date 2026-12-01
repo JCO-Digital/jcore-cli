@@ -20,7 +20,9 @@ func ScaffoldProject(targetDir string, template string) error {
 		return fmt.Errorf("failed to create target directory: %w", err)
 	}
 
-	if template != "" && viper.GetString("template") == "" {
+	// The template chosen for this scaffold wins over any configured one
+	// (including the schema default).
+	if template != "" {
 		viper.Set("template", template)
 	}
 

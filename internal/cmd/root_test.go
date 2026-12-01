@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/JCO-Digital/jcore/internal/logging"
@@ -128,5 +130,52 @@ func TestResolveLogLevelFromFlags_DebugWinsOverVerbose(t *testing.T) {
 
 	if got := resolveLogLevelFromFlags(); got != logging.LevelDebug {
 		t.Fatalf("resolveLogLevelFromFlags() with both --verbose and --debug = %d, want %d (debug wins)", got, logging.LevelDebug)
+	}
+}
+
+// With no config file anywhere, the running CLI sees the schema defaults,
+// not Go zero values.
+func TestLoadConfigForProject_SchemaDefaults(t *testing.T) {
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+	t.Setenv("HOME", t.TempDir())
+
+	LoadConfigForProject("")
+
+	if !viper.GetBool("install") {
+		t.Error("install = false, want the schema default true")
+	}
+	if got := viper.GetInt("logLevel"); got != logging.LevelInfo {
+		t.Errorf("logLevel = %d, want %d", got, logging.LevelInfo)
+	}
+	if got := viper.GetInt("knockdTimeout"); got != 60 {
+		t.Errorf("knockdTimeout = %d, want 60", got)
+	}
+	if got := viper.GetString("mode"); got != "foreground" {
+		t.Errorf("mode = %q, want foreground", got)
+	}
+	// The theme depends on the template, so there's no default to activate.
+	if got := viper.GetString("theme"); got != "" {
+		t.Errorf("theme = %q, want none", got)
+	}
+}
+
+// A config file still overrides a schema default.
+func TestLoadConfigForProject_GlobalOverridesDefault(t *testing.T) {
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	if err := os.MkdirAll(filepath.Join(home, ".config", "jcore"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".config", "jcore", "config.toml"), []byte("install = false\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	LoadConfigForProject("")
+
+	if viper.GetBool("install") {
+		t.Error("install = true, want false from the global config")
 	}
 }
