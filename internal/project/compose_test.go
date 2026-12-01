@@ -205,20 +205,30 @@ func TestValidateMount(t *testing.T) {
 }
 
 // The mounts' source folders get pre-created like the template's own.
-func TestComposeMountedFolders_IncludesMounts(t *testing.T) {
+func TestComposeHostPaths_IncludesMounts(t *testing.T) {
 	viper.Reset()
 	t.Cleanup(viper.Reset)
-	viper.Set("mounts", []string{"./vue/dist/static:/var/www/html/static"})
+	viper.Set("mounts", []string{"./vue/dist/static:/var/www/html/wp-content/themes/site/static"})
 
 	dir := t.TempDir()
 	if err := WriteComposeFile(dir); err != nil {
 		t.Fatal(err)
 	}
-	folders, err := ComposeMountedFolders(dir)
+	paths, err := ComposeHostPaths(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(folders, "./vue/dist/static") {
-		t.Errorf("ComposeMountedFolders() = %v, want it to include ./vue/dist/static", folders)
+	var got []string
+	for _, hp := range paths {
+		got = append(got, hp.Path)
+	}
+	for _, want := range []string{
+		filepath.Join(dir, "vue/dist/static"),
+		// The mount point inside the ./wp-content bind mount.
+		filepath.Join(dir, "wp-content/themes/site/static"),
+	} {
+		if !slices.Contains(got, want) {
+			t.Errorf("ComposeHostPaths() = %v, want it to include %s", got, want)
+		}
 	}
 }

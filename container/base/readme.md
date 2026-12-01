@@ -95,8 +95,35 @@ Custom PHP settings can be adjusted in `php.ini`. The default configuration is o
 
 ### File Structure
 - `wp-content/`: This directory is mapped to the container and contains your themes, plugins, and uploads.
-- `.config/`: Contains Nginx configurations and entrypoint scripts.
-- `.jcore/`: Internal storage for WordPress core files, SSL certificates, and SQL dumps.
+- `.config/`: Project-specific hooks for the containers (see below).
+- `.jcore/`: Internal storage for SSL certificates, SQL dumps and other generated files, including the container entrypoints and nginx config jcore writes to `.jcore/config` on every start.
+
+### Customising the Containers
+jcore generates the container entrypoints, scripts and nginx config on every
+start, so every project runs the current ones. Don't edit them in
+`.jcore/config`; use these hooks instead, and commit them:
+
+- `.config/entrypoint.d/*.sh`: run in name order in the `wordpress`
+  container once WordPress is installed, e.g. to add a constant:
+
+  ```sh
+  wp config set --path="$WEBROOT" --type=constant MY_CONSTANT value
+  ```
+
+- `.config/nginx/server.d/*.conf`: included in the nginx `server` block,
+  e.g. for redirects.
+
+Older projects carry their own copies of these files in `.config`. Without
+local changes jcore ignores them, and they can be deleted once everyone on
+the project runs jcore 4.11 or later: `jcore tidy` deletes them, along with
+other files jcore has replaced. With local changes jcore keeps using them,
+but they no longer get updates: move the project-specific parts into the
+hooks, then delete them.
+
+WordPress core and `wp-config.php` live in the project's `wordpress` Docker
+volume, not in the project folder. Change `wp-config.php` with
+`jcore run wp config set …`. For editor completion of WordPress functions,
+use the `php-stubs/wordpress-stubs` dev dependency in `composer.json`.
 
 ## Pulling From Production
 

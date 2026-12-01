@@ -243,3 +243,35 @@ func TestScaffoldProject_ChosenTemplateWins(t *testing.T) {
 		t.Errorf("defaults.toml is not the blank template's:\n%s", content)
 	}
 }
+
+// `jcore update project` drops personal settings from jcore.toml and leaves
+// the rest, including shared ones.
+func TestRemovePersonalSettings(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "jcore.toml")
+	if err := os.WriteFile(path, []byte("remoteHost = \"x@example.org\"\ninstall = false\nmode = \"background\"\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := removePersonalSettings(dir); err != nil {
+		t.Fatal(err)
+	}
+	content, _ := os.ReadFile(path)
+	if strings.Contains(string(content), "mode") {
+		t.Errorf("jcore.toml still has mode:\n%s", content)
+	}
+	if !strings.Contains(string(content), "install") || !strings.Contains(string(content), "remoteHost") {
+		t.Errorf("jcore.toml lost a setting it may have:\n%s", content)
+	}
+
+	// Nothing to remove: the file isn't rewritten.
+	clean := []byte("# comment kept\nremoteHost = \"x@example.org\"\n")
+	if err := os.WriteFile(path, clean, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := removePersonalSettings(dir); err != nil {
+		t.Fatal(err)
+	}
+	if content, _ := os.ReadFile(path); string(content) != string(clean) {
+		t.Errorf("jcore.toml was rewritten with nothing to remove:\n%s", content)
+	}
+}

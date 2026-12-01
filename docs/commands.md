@@ -95,9 +95,25 @@ Starts the WordPress environment for the current project.
   multisite subsites) to nginx.
 - Starts the proxy if it isn't running. If an older jcore's project still
   holds ports 80/443, it offers to stop that project first.
-- Defines `AUTOMATIC_UPDATER_DISABLED` in `.jcore/wordpress/wp-config.php`,
-  since wp-cron now really runs locally and a production database brings
-  its plugin auto-update settings along.
+- Writes the container entrypoints, scripts and nginx config to
+  `.jcore/config`, from copies built into jcore, so every project runs the
+  current ones. Projects customise them with hooks: `.config/entrypoint.d/*.sh`
+  run in the `wordpress` container once WordPress is installed (e.g. for
+  extra `wp config set` constants), and `.config/nginx/server.d/*.conf` are
+  included in the nginx `server` block. A project's own copy in `.config`
+  (from before jcore generated them) is used instead when it has local
+  changes, with a warning; one without changes is reported as no longer
+  used. jcore never deletes them, since teammates on an older jcore still
+  use them.
+- The built-in entrypoint defines `AUTOMATIC_UPDATER_DISABLED` in
+  `wp-config.php`, since wp-cron now really runs locally and a production
+  database brings its plugin auto-update settings along. When the project's
+  own, older entrypoint runs instead, jcore defines it before start, in a
+  throwaway `wordpress` container (WordPress core and `wp-config.php` live
+  in the project's `wordpress` Docker volume). Change `wp-config.php` with
+  `jcore run wp config set …`, or an `entrypoint.d` hook.
+- If the project still has `.jcore/wordpress`, where WordPress core lived
+  before it moved into the volume, prints how to delete it.
 - Runs `docker compose up`, and prints the site, Adminer
   (`http://adminer.<localDomain>`) and mail (`http://mail.<localDomain>`)
   URLs.
@@ -114,14 +130,24 @@ Starts the WordPress environment for the current project.
   one) and the proxy override. A project's own `docker-compose.yml` is
   ignored when it matches its stored checksum; with local changes it's used
   instead of the generated file, with a warning, until the project has the
-  `mounts` setting or a `compose.override.yml`. It's never deleted.
-- Also parses the compose files itself and creates any project-relative
-  bind-mount folder it declares (e.g. `./wp-content`, `./vendor`, or any
-  custom one a service adds) that doesn't already exist, before starting
-  containers — otherwise Docker creates a missing mount point itself as
-  root the moment a container starts, leaving it unwritable by build
-  scripts running as a normal user. Named volumes, absolute/`~`-relative
-  paths, and anything already present (a folder or a file) are left alone.
+  `mounts` setting or a `compose.override.yml`. It's never deleted
+  automatically (see `tidy`).
+- Makes sure git ignores the files jcore generates (`compose.jcore.yml`,
+  `.jcore/` and `.env`), adding any missing ones to `.gitignore`. If one is
+  already committed, it says how to untrack it.
+- Also parses the compose files itself and creates every path Docker would
+  otherwise create as root the moment a container starts, leaving it
+  unwritable by build scripts running as a normal user:
+  - bind-mount sources that don't exist yet (e.g. `./wp-content`,
+    `./vendor`, `~/.config/jcore/ssh`, or any custom one a service adds);
+  - mount points inside bind-mounted folders, e.g.
+    `./wp-content/themes/site/build` for a `mounts` entry targeting
+    `/var/www/html/wp-content/themes/site/build`.
+
+  Anything already present (a folder or a file) is left as it is. It then
+  checks those folders are writable (read-only mounts excepted), and aborts
+  the start with a `sudo chown` command to fix them if they aren't, e.g.
+  folders an older jcore let Docker create as root.
 - Activates the configured `theme` (`wp theme activate`) once WordPress is
   actually reachable, running concurrently with the containers coming up
   (retrying for up to 2 minutes, since `docker compose up` blocks in the
@@ -392,6 +418,9 @@ update anything on its own.
 Updates the current project files from the template.
 
 - You can specify specific targets to update.
+- Without targets, it also removes personal settings (e.g. `mode`,
+  `logLevel`) from `jcore.toml`, where they're ignored. The file is only
+  rewritten when there's something to remove.
 
 ## `update self`
 
@@ -422,12 +451,13 @@ install-completions`, which the project doesn't set up automatically) —
 Manages configuration settings. Settings live in one of three TOML files:
 global (`~/.config/jcore/config.toml`), project (`<project>/jcore.toml`), or
 local (`<project>/.localConfig.toml`, meant for gitignored per-checkout
-overrides). Some settings (e.g. `debug`, `mode`, `logLevel`) are
-global-only and can't be set at project scope. A few others (`template`,
-`pluginLocal`, `knockdPorts`, `knockdTimeout`) are usually set globally as
-the default for every project, and a project can override them.
+overrides). Each setting is a project, personal or shared setting, which
+decides the files it may be set in (see [configuration](configuration.md)):
+project settings never go in the global config, personal ones (e.g. `debug`,
+`mode`, `logLevel`) never in `jcore.toml`. A setting in the wrong file is
+ignored with a warning.
 
-Any of these files can also contain a `[branch-<name>]` table to override
+The project files can also contain a `[branch-<name>]` table to override
 settings only while that git branch is checked out, e.g.:
 
 ```toml
@@ -451,9 +481,10 @@ the rule below.
   `global`/`project`/`local` show only what's explicitly set in that one
   scope's file (branch-adjusted), with `@<branch>` annotated on any value
   that specifically comes from that file's own branch table rather than
-  its top level. `defaults` shows the project's own `defaults.toml` (the
+  its top level, and a note on any value that's ignored because it
+  doesn't belong in that file. `defaults` shows the project's own `defaults.toml` (the
   per-template file scaffolded into every project, distinct from
-  `jcore.toml`) — a real resolution layer between Project and Global scope
+  `jcore.toml`) — a real resolution layer below Global scope
   that isn't itself writable via `config set`/the TUI, so this is the only
   way to see it directly; outside a project it just says so. `all` shows
   every one of the above (`defaults` only inside a project) one after
@@ -462,20 +493,22 @@ the rule below.
   the setting's real type (bool/int/list), not stored as a raw string. A
   bool setting accepts `true`/`yes`/`on`/`y`/`t`/`1` (case-insensitive) as
   true and anything else as false — it never errors on an unrecognized
-  value.
+  value. Without `--global`, `--project` or `--local`, personal settings
+  go to the global config, project settings to `jcore.toml`, and shared
+  settings to `jcore.toml` inside a project or the global config outside
+  one. A setting is refused in a file it doesn't belong in.
   - Special pseudo-setters:
     - `wpe <name>`: Sets up WP Engine remote settings.
     - `php <version>`: Sets the WordPress PHP image version.
 - `jcore config unset <key>`: Removes a configuration setting from the
-  targeted scope's file.
+  targeted scope's file, wherever it is, so a misplaced value can be
+  cleaned up.
 - `jcore config edit`: Opens a full-screen interactive editor listing every
   known setting, its current effective value, and which scope (default,
   global, project, or local — with `@<branch>` appended if that value comes
   from a branch override) that value comes from. Run outside a project, it
-  only lists global-only settings (e.g. `mode`, `logLevel`) and the global
-  defaults (`template`, `pluginLocal`, `knockdPorts`, `knockdTimeout`) —
-  other project settings (`remoteDomain`, `wpDbName`, etc.) are omitted
-  entirely, since they wouldn't make sense to write into the global config. Settings with a fixed set
+  only lists personal and shared settings — project settings
+  (`remoteDomain`, `wpDbName`, etc.) can't be set in the global config. Settings with a fixed set
   of known values (e.g. `mode`, `pluginInstall`) are edited via an up/down
   select list of those values instead of free text; if the current value
   isn't one of them (a hand-edited or legacy value), it's shown as an extra,
@@ -565,6 +598,28 @@ Migrates a legacy JCore project to the current format.
 
 Shows whether the shared proxy is running, and each running JCore project
 with its site, Adminer and mail URLs.
+
+## `tidy [--yes]`
+
+Deletes the project files jcore has replaced and no longer uses, when they
+have no local changes (they match their stored checksum), so nothing is lost:
+
+- `docker-compose.yml`, replaced by the generated `compose.jcore.yml`;
+- the entrypoints, scripts and nginx config in `.config`, now generated in
+  `.jcore/config` on every start;
+- the legacy pull scripts in `.config/scripts`, replaced by `jcore pull`
+  (kept while a `*PullLegacy` setting uses them).
+
+Files with local changes are never deleted: jcore keeps using them and warns
+about them on start. Files jcore merely stopped scaffolding (a build script,
+say) aren't touched either, since the project may still use them. While a
+customised `docker-compose.yml` is in use, nothing in `.config` is deleted.
+
+Older jcore versions still use these files, so only tidy a project once
+everyone on it runs jcore 4.11 or later. It lists the files and asks before
+deleting them; `--yes`/`-y` skips the question, and without a terminal it
+only lists them. The deletions are left for you to commit. Unlike `clean`,
+it never touches containers, volumes or the database.
 
 ## `clean [all|docker]`
 

@@ -3,156 +3,176 @@ package project
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/JCO-Digital/jcore/container"
 	"github.com/spf13/viper"
 )
 
-func setupFinalizeFixture(t *testing.T) string {
+// writeProjectFile writes content to relPath under dir, and records its
+// checksum when tracked, as scaffolding does.
+func writeProjectFile(t *testing.T, dir, relPath, content string, tracked bool) {
 	t.Helper()
-	dir := t.TempDir()
-
-	siteConfDir := filepath.Join(dir, ".config", "nginx")
-	if err := os.MkdirAll(siteConfDir, 0755); err != nil {
-		t.Fatalf("failed to create fixture dirs: %v", err)
+	path := filepath.Join(dir, filepath.FromSlash(relPath))
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		t.Fatal(err)
 	}
-
-	siteConf := "location @upstream {\n    proxy_pass https://{{.RemoteDomain}};\n}\n"
-	if err := os.WriteFile(filepath.Join(siteConfDir, "site.conf"), []byte(siteConf), 0644); err != nil {
-		t.Fatalf("failed to write site.conf fixture: %v", err)
+	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+		t.Fatal(err)
 	}
-
-	phpIni := "[xdebug]\nxdebug.mode={{.XdebugMode}}\n"
-	if err := os.WriteFile(filepath.Join(dir, "php.ini"), []byte(phpIni), 0644); err != nil {
-		t.Fatalf("failed to write php.ini fixture: %v", err)
-	}
-
-	checksums := map[string]string{}
-	siteConfChecksum, err := CalculateChecksum(filepath.Join(siteConfDir, "site.conf"))
-	if err != nil {
-		t.Fatalf("failed to checksum site.conf fixture: %v", err)
-	}
-	checksums[siteConfRelPath] = siteConfChecksum
-	if err := SaveChecksums(dir, checksums); err != nil {
-		t.Fatalf("failed to save checksums: %v", err)
-	}
-
-	return dir
-}
-
-func TestFinalizeProjectRendersAndRefreshesChecksum(t *testing.T) {
-	dir := setupFinalizeFixture(t)
-
-	viper.Reset()
-	viper.Set("remoteDomain", "example.org")
-	viper.Set("debug", true)
-	t.Cleanup(viper.Reset)
-
-	if err := FinalizeProject(dir); err != nil {
-		t.Fatalf("FinalizeProject failed: %v", err)
-	}
-
-	siteConf, err := os.ReadFile(filepath.Join(dir, siteConfRelPath))
-	if err != nil {
-		t.Fatalf("failed to read rendered site.conf: %v", err)
-	}
-	if !strings.Contains(string(siteConf), "proxy_pass https://example.org;") {
-		t.Errorf("site.conf not rendered correctly: %s", siteConf)
-	}
-
-	phpIni, err := os.ReadFile(filepath.Join(dir, ".jcore", "php.ini"))
-	if err != nil {
-		t.Fatalf("failed to read rendered .jcore/php.ini: %v", err)
-	}
-	if !strings.Contains(string(phpIni), "xdebug.mode=develop,debug") {
-		t.Errorf(".jcore/php.ini not rendered correctly: %s", phpIni)
-	}
-
-	// The source php.ini must be left untouched.
-	sourcePhpIni, err := os.ReadFile(filepath.Join(dir, "php.ini"))
-	if err != nil {
-		t.Fatalf("failed to read source php.ini: %v", err)
-	}
-	if !strings.Contains(string(sourcePhpIni), "{{.XdebugMode}}") {
-		t.Errorf("source php.ini should remain unrendered, got: %s", sourcePhpIni)
-	}
-
-	// Checksum should have been refreshed to match the freshly rendered site.conf,
-	// so a second finalize run with the same settings sees it as unmodified.
-	match, err := CompareChecksum(dir, siteConfRelPath, false)
-	if err != nil {
-		t.Fatalf("CompareChecksum failed: %v", err)
-	}
-	if !match {
-		t.Errorf("expected checksum to be refreshed after rendering, but it didn't match")
+	if tracked {
+		if err := UpdateChecksum(dir, relPath); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
-func TestFinalizeProjectPreservesUserModifiedSiteConf(t *testing.T) {
-	dir := setupFinalizeFixture(t)
-
-	// Simulate the user hand-editing site.conf after it was scaffolded, without
-	// updating the stored checksum.
-	custom := "location @upstream {\n    proxy_pass https://{{.RemoteDomain}}; # custom edit\n}\n"
-	if err := os.WriteFile(filepath.Join(dir, siteConfRelPath), []byte(custom), 0644); err != nil {
-		t.Fatalf("failed to write custom site.conf: %v", err)
-	}
-
-	viper.Reset()
-	viper.Set("remoteDomain", "example.org")
-	t.Cleanup(viper.Reset)
-
-	if err := FinalizeProject(dir); err != nil {
-		t.Fatalf("FinalizeProject failed: %v", err)
-	}
-
-	// The checksum should NOT have been refreshed, so the file still shows as
-	// modified for "jcore update project" purposes.
-	match, err := CompareChecksum(dir, siteConfRelPath, false)
+func readRuntimeFile(t *testing.T, dir, rel string) string {
+	t.Helper()
+	content, err := os.ReadFile(filepath.Join(dir, RuntimeConfigRelDir, filepath.FromSlash(rel)))
 	if err != nil {
-		t.Fatalf("CompareChecksum failed: %v", err)
+		t.Fatalf("reading %s: %v", rel, err)
 	}
-	if match {
-		t.Errorf("expected checksum to remain stale for a user-modified file")
-	}
+	return string(content)
 }
 
-func TestAddWPConfigConstant(t *testing.T) {
-	config := "<?php\ndefine( 'DB_NAME', 'wordpress' );\n\n/* That's all, stop editing! Happy publishing. */\nrequire_once ABSPATH . 'wp-settings.php';\n"
-
-	updated, ok := addWPConfigConstant([]byte(config), "AUTOMATIC_UPDATER_DISABLED", "true")
-	if !ok {
-		t.Fatal("constant not added")
-	}
-	want := "<?php\ndefine( 'DB_NAME', 'wordpress' );\n\ndefine( 'AUTOMATIC_UPDATER_DISABLED', true );\n/* That's all, stop editing! Happy publishing. */\nrequire_once ABSPATH . 'wp-settings.php';\n"
-	if string(updated) != want {
-		t.Errorf("updated =\n%s\nwant\n%s", updated, want)
-	}
-
-	if _, ok := addWPConfigConstant(updated, "AUTOMATIC_UPDATER_DISABLED", "true"); ok {
-		t.Error("constant added twice")
-	}
-	if _, ok := addWPConfigConstant([]byte("<?php\n// no anchor\n"), "AUTOMATIC_UPDATER_DISABLED", "true"); ok {
-		t.Error("constant added without an anchor")
-	}
-}
-
-func TestFinalizeProjectAppendsXdebugPortToOldPhpIni(t *testing.T) {
-	viper.Reset()
-	defer viper.Reset()
-	viper.Set("xdebugPort", 9010)
-
-	dir := setupFinalizeFixture(t)
-	if err := FinalizeProject(dir); err != nil {
-		t.Fatalf("FinalizeProject error = %v", err)
-	}
-
-	rendered, err := os.ReadFile(filepath.Join(dir, ".jcore", "php.ini"))
+func builtinRuntimeFile(t *testing.T, rel string) string {
+	t.Helper()
+	content, err := container.RuntimeAssets.ReadFile("runtime/" + rel)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(rendered), "xdebug.client_port=9010") {
-		t.Errorf("rendered php.ini has no client_port:\n%s", rendered)
+	return string(content)
+}
+
+func TestFinalizeProject_WritesRuntimeConfig(t *testing.T) {
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+	viper.Set("remoteDomain", "example.org")
+	viper.Set("debug", true)
+
+	dir := t.TempDir()
+	writeProjectFile(t, dir, "php.ini", "[xdebug]\nxdebug.mode={{.XdebugMode}}\n", false)
+	writeProjectFile(t, dir, ".config/nginx/server.d/redirects.conf", "# redirects\n", false)
+
+	if err := FinalizeProject(dir); err != nil {
+		t.Fatalf("FinalizeProject failed: %v", err)
+	}
+
+	site := readRuntimeFile(t, dir, "nginx/site.conf")
+	for _, want := range []string{"proxy_pass            https://example.org;", `proxy_cache_key       "example.org$request_uri";`, "include /etc/nginx/conf.d/server.d/*.conf;"} {
+		if !strings.Contains(site, want) {
+			t.Errorf("site.conf is missing %q", want)
+		}
+	}
+	if got := readRuntimeFile(t, dir, "nginx/server.d/redirects.conf"); got != "# redirects\n" {
+		t.Errorf("server.d/redirects.conf = %q, want the project's copy", got)
+	}
+	if got := readRuntimeFile(t, dir, "docker-entrypoint.sh"); got != builtinRuntimeFile(t, "docker-entrypoint.sh") {
+		t.Error("docker-entrypoint.sh isn't the built-in one")
+	}
+	for _, script := range []string{"docker-entrypoint.sh", "tls-entrypoint.sh", "scripts/appendssl", "scripts/wp-config-local.php"} {
+		info, err := os.Stat(filepath.Join(dir, RuntimeConfigRelDir, script))
+		if err != nil || info.Mode().Perm()&0100 == 0 {
+			t.Errorf("%s should be executable (err %v)", script, err)
+		}
+	}
+
+	if phpIni := readRuntimeFile(t, dir, "../php.ini"); !strings.Contains(phpIni, "xdebug.mode=develop,debug") {
+		t.Errorf(".jcore/php.ini not rendered correctly: %s", phpIni)
+	}
+}
+
+// Unmodified project copies are replaced by the built-in files and reported
+// as unused; modified ones keep being used.
+func TestWriteRuntimeConfig_LegacyFiles(t *testing.T) {
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+	dir := t.TempDir()
+
+	writeProjectFile(t, dir, ".config/tls-entrypoint.sh", "#!/bin/bash\n# old\n", true)
+	writeProjectFile(t, dir, ".config/docker-entrypoint.sh", "#!/bin/bash\n# old\n", true)
+	writeProjectFile(t, dir, ".config/docker-entrypoint.sh", "#!/bin/bash\n# customised\n", false)
+	writeProjectFile(t, dir, ".config/nginx/site.conf", "# old site.conf {{.RemoteDomain}}\n", true)
+
+	rc, err := WriteRuntimeConfig(dir, TemplateData{RemoteDomain: "example.org"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(rc.InUse, []string{".config/docker-entrypoint.sh"}) {
+		t.Errorf("InUse = %v, want the customised entrypoint", rc.InUse)
+	}
+	if !slices.Contains(rc.Unused, ".config/tls-entrypoint.sh") || !slices.Contains(rc.Unused, ".config/nginx/site.conf") {
+		t.Errorf("Unused = %v, want tls-entrypoint.sh and nginx/site.conf", rc.Unused)
+	}
+	if got := readRuntimeFile(t, dir, "docker-entrypoint.sh"); got != "#!/bin/bash\n# customised\n" {
+		t.Errorf("docker-entrypoint.sh = %q, want the project's customised copy", got)
+	}
+	if got := readRuntimeFile(t, dir, "tls-entrypoint.sh"); got != builtinRuntimeFile(t, "tls-entrypoint.sh") {
+		t.Error("tls-entrypoint.sh isn't the built-in one")
+	}
+	if !UsesProjectEntrypoint(dir) {
+		t.Error("UsesProjectEntrypoint() = false, want true")
+	}
+}
+
+// A customised site.conf brings the whole .config/nginx folder along, and
+// switching back to the built-in config clears it out again.
+func TestWriteRuntimeConfig_CustomNginx(t *testing.T) {
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+	dir := t.TempDir()
+
+	writeProjectFile(t, dir, ".config/nginx/site.conf", "server { include /etc/nginx/conf.d/local/*.inc; } # {{.RemoteDomain}}\n", false)
+	writeProjectFile(t, dir, ".config/nginx/local/upstream.inc", "proxy_pass https://site.example;\n", false)
+	writeProjectFile(t, dir, ".config/nginx/uploads.conf", "client_max_body_size 200M;\n", false)
+
+	rc, err := WriteRuntimeConfig(dir, TemplateData{RemoteDomain: "example.org"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(rc.InUse, []string{".config/nginx/site.conf"}) {
+		t.Errorf("InUse = %v, want just site.conf", rc.InUse)
+	}
+	if got := readRuntimeFile(t, dir, "nginx/site.conf"); !strings.Contains(got, "# example.org") {
+		t.Errorf("site.conf = %q, want the project's copy, rendered", got)
+	}
+	if got := readRuntimeFile(t, dir, "nginx/local/upstream.inc"); got != "proxy_pass https://site.example;\n" {
+		t.Errorf("local/upstream.inc = %q, want it copied along", got)
+	}
+
+	// The customisation is gone: back to the built-in config, without the
+	// old folder's leftovers.
+	if err := os.RemoveAll(filepath.Join(dir, ".config", "nginx")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := WriteRuntimeConfig(dir, TemplateData{RemoteDomain: "example.org"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, RuntimeConfigRelDir, "nginx", "local")); err == nil {
+		t.Error("nginx/local is left over from the customised folder")
+	}
+	if got := readRuntimeFile(t, dir, "nginx/site.conf"); !strings.Contains(got, "include /etc/nginx/conf.d/server.d/*.conf;") {
+		t.Error("site.conf isn't the built-in one")
+	}
+}
+
+func TestRuntimeConfigNotices(t *testing.T) {
+	rc := RuntimeConfig{
+		InUse:  []string{".config/nginx/site.conf"},
+		Unused: []string{".config/tls-entrypoint.sh"},
+	}
+	notices := runtimeConfigNotices(rc, ComposeSetup{Files: []string{GeneratedComposeFile}})
+	if len(notices) != 2 || !strings.Contains(notices[0], "server.d") || !strings.Contains(notices[1], ".config/tls-entrypoint.sh") {
+		t.Errorf("notices = %q", notices)
+	}
+
+	// A customised docker-compose.yml still mounts .config itself, so its
+	// files aren't unused.
+	notices = runtimeConfigNotices(rc, ComposeSetup{Files: []string{LegacyComposeFile}})
+	if len(notices) != 1 {
+		t.Errorf("notices with docker-compose.yml = %q, want only the warning", notices)
 	}
 }

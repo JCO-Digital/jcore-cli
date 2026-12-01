@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/JCO-Digital/jcore/container"
+	"github.com/JCO-Digital/jcore/internal/config"
 	"github.com/spf13/viper"
 )
 
@@ -223,11 +224,38 @@ func UpdateProject(projectDir string, only []string, force []string) error {
 		}
 	}
 
+	// 4. Drop personal settings from the committed jcore.toml, where
+	// they'd be imposed on the whole team and are ignored anyway.
+	if len(only) == 0 {
+		if err := removePersonalSettings(projectDir); err != nil {
+			fmt.Printf("Warning: failed to clean up jcore.toml: %v\n", err)
+		}
+	}
+
 	// Save updated checksums
 	if err := SaveChecksums(projectDir, checksums); err != nil {
 		return fmt.Errorf("failed to save checksums: %w", err)
 	}
 
+	return nil
+}
+
+// removePersonalSettings deletes the settings jcore.toml may not contain
+// (personal ones, see config.ClassPersonal), which the running CLI ignores.
+// The file is only rewritten when there's something to remove.
+func removePersonalSettings(projectDir string) error {
+	store, err := config.OpenStore(config.ScopeProject, projectDir, "")
+	if err != nil {
+		return err
+	}
+	removed := store.RemoveDisallowed()
+	if len(removed) == 0 {
+		return nil
+	}
+	if err := store.Save(); err != nil {
+		return err
+	}
+	fmt.Printf("  [  OK  ] Removed personal settings from jcore.toml: %s. Set them in your global config or .localConfig.toml instead.\n", strings.Join(removed, ", "))
 	return nil
 }
 

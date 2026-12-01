@@ -75,8 +75,8 @@ func TestConvertLegacyConfig(t *testing.T) {
 		t.Errorf("dbExclude = %v, want %v", got, wantExclude)
 	}
 
-	// install is global-only, so the converter must not write it, even
-	// though the fixture sets INSTALL=true.
+	// The converter must not write install, even though the fixture sets
+	// INSTALL=true (see ConvertLegacyConfig).
 	if v.IsSet("install") {
 		t.Errorf("install = %v written to jcore.toml, want it left to the global config", v.Get("install"))
 	}

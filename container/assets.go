@@ -16,6 +16,14 @@ var BaseAssets embed.FS
 //go:embed compose.yml
 var ComposeFile []byte
 
+// RuntimeAssets holds the container entrypoints, scripts and nginx config.
+// Rather than being scaffolded into the project's .config, where they went
+// stale, jcore writes them to .jcore/config on every start (see
+// project.WriteRuntimeConfig).
+//
+//go:embed all:runtime
+var RuntimeAssets embed.FS
+
 // TemplateAssets holds the project templates
 //
 //go:embed all:templates
