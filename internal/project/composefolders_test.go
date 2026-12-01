@@ -75,7 +75,8 @@ func TestComposeHostPaths_RealTemplate(t *testing.T) {
 	}
 	want := []string{
 		dir,
-		filepath.Join(dir, ".config/nginx"),
+		filepath.Join(dir, ".jcore/config"),
+		filepath.Join(dir, ".jcore/config/nginx"),
 		filepath.Join(dir, ".jcore/ssl"),
 		filepath.Join(dir, "vendor"),
 		filepath.Join(dir, "wp-content"),

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/JCO-Digital/jcore/internal/docker"
@@ -29,13 +30,24 @@ wp config set AUTOMATIC_UPDATER_DISABLED true --raw --type=constant --path="$WEB
 // locally (the loopback service routes WordPress's requests to its own
 // site), and a production database brings its auto_update_plugins setting
 // along, so without this WordPress would start updating plugins on its
-// own. An up-to-date docker-entrypoint.sh sets it too, but older projects'
-// copies don't.
+// own.
+//
+// jcore's built-in entrypoint sets it itself, so this is only needed when
+// the project's own .config/docker-entrypoint.sh runs instead, which older
+// copies don't: one with local changes (see UsesProjectEntrypoint), or any
+// copy under a customised docker-compose.yml, which mounts .config itself.
 //
 // wp-config.php lives in the webroot volume, so this runs in a throwaway
 // wordpress container. It's skipped while the volume doesn't exist yet,
 // since there's no wp-config.php to change before the first start.
 func DisableAutomaticUpdates(projectDir string) error {
+	if !UsesProjectEntrypoint(projectDir) {
+		compose, err := ResolveComposeFiles(projectDir)
+		if err != nil || !slices.Contains(compose.Files, LegacyComposeFile) {
+			return err
+		}
+	}
+
 	exists, err := docker.VolumeExists(ComposeProjectName(projectDir) + "_" + webrootVolume)
 	if err != nil || !exists {
 		return err
