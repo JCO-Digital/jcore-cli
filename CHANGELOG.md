@@ -1,5 +1,11 @@
 # Changelog
 
+### v4.11.1 (2026-12-01)
+
+#### Bug Fixes
+
+- env: pass the multiSite setting to the container (20d5ecc)
+
 ## v4.11.0 (2026-12-01)
 
 #### Features
