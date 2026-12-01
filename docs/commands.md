@@ -392,6 +392,9 @@ update anything on its own.
 Updates the current project files from the template.
 
 - You can specify specific targets to update.
+- Without targets, it also removes personal settings (e.g. `mode`,
+  `logLevel`) from `jcore.toml`, where they're ignored. The file is only
+  rewritten when there's something to remove.
 
 ## `update self`
 
@@ -422,12 +425,13 @@ install-completions`, which the project doesn't set up automatically) —
 Manages configuration settings. Settings live in one of three TOML files:
 global (`~/.config/jcore/config.toml`), project (`<project>/jcore.toml`), or
 local (`<project>/.localConfig.toml`, meant for gitignored per-checkout
-overrides). Some settings (e.g. `debug`, `mode`, `logLevel`) are
-global-only and can't be set at project scope. A few others (`template`,
-`pluginLocal`, `knockdPorts`, `knockdTimeout`) are usually set globally as
-the default for every project, and a project can override them.
+overrides). Each setting is a project, personal or shared setting, which
+decides the files it may be set in (see [configuration](configuration.md)):
+project settings never go in the global config, personal ones (e.g. `debug`,
+`mode`, `logLevel`) never in `jcore.toml`. A setting in the wrong file is
+ignored with a warning.
 
-Any of these files can also contain a `[branch-<name>]` table to override
+The project files can also contain a `[branch-<name>]` table to override
 settings only while that git branch is checked out, e.g.:
 
 ```toml
@@ -451,9 +455,10 @@ the rule below.
   `global`/`project`/`local` show only what's explicitly set in that one
   scope's file (branch-adjusted), with `@<branch>` annotated on any value
   that specifically comes from that file's own branch table rather than
-  its top level. `defaults` shows the project's own `defaults.toml` (the
+  its top level, and a note on any value that's ignored because it
+  doesn't belong in that file. `defaults` shows the project's own `defaults.toml` (the
   per-template file scaffolded into every project, distinct from
-  `jcore.toml`) — a real resolution layer between Project and Global scope
+  `jcore.toml`) — a real resolution layer below Global scope
   that isn't itself writable via `config set`/the TUI, so this is the only
   way to see it directly; outside a project it just says so. `all` shows
   every one of the above (`defaults` only inside a project) one after
@@ -462,20 +467,22 @@ the rule below.
   the setting's real type (bool/int/list), not stored as a raw string. A
   bool setting accepts `true`/`yes`/`on`/`y`/`t`/`1` (case-insensitive) as
   true and anything else as false — it never errors on an unrecognized
-  value.
+  value. Without `--global`, `--project` or `--local`, personal settings
+  go to the global config, project settings to `jcore.toml`, and shared
+  settings to `jcore.toml` inside a project or the global config outside
+  one. A setting is refused in a file it doesn't belong in.
   - Special pseudo-setters:
     - `wpe <name>`: Sets up WP Engine remote settings.
     - `php <version>`: Sets the WordPress PHP image version.
 - `jcore config unset <key>`: Removes a configuration setting from the
-  targeted scope's file.
+  targeted scope's file, wherever it is, so a misplaced value can be
+  cleaned up.
 - `jcore config edit`: Opens a full-screen interactive editor listing every
   known setting, its current effective value, and which scope (default,
   global, project, or local — with `@<branch>` appended if that value comes
   from a branch override) that value comes from. Run outside a project, it
-  only lists global-only settings (e.g. `mode`, `logLevel`) and the global
-  defaults (`template`, `pluginLocal`, `knockdPorts`, `knockdTimeout`) —
-  other project settings (`remoteDomain`, `wpDbName`, etc.) are omitted
-  entirely, since they wouldn't make sense to write into the global config. Settings with a fixed set
+  only lists personal and shared settings — project settings
+  (`remoteDomain`, `wpDbName`, etc.) can't be set in the global config. Settings with a fixed set
   of known values (e.g. `mode`, `pluginInstall`) are edited via an up/down
   select list of those values instead of free text; if the current value
   isn't one of them (a hand-edited or legacy value), it's shown as an extra,

@@ -20,37 +20,51 @@ func TestLookup(t *testing.T) {
 }
 
 func TestScopeClassification(t *testing.T) {
-	globalOnly := []string{"debug", "install", "logLevel", "mode", "projectDefault", "verbose"}
-	for _, key := range globalOnly {
-		def, ok := Lookup(key)
-		if !ok {
-			t.Fatalf("expected %s to be a known setting", key)
-		}
-		if def.ScopeClass != ScopeClassGlobalOnly {
-			t.Errorf("%s ScopeClass = %v, want ScopeClassGlobalOnly", key, def.ScopeClass)
+	want := map[ScopeClass][]string{
+		ClassPersonal: {"debug", "verbose", "logLevel", "mode", "projectDefault", "xdebugPort"},
+		ClassShared:   {"template", "install", "wpImage", "wpVersion", "wpDebug", "wpDebugLog", "wpDebugDisplay", "objectCache", "knockdPorts", "knockdTimeout", "pluginLocal"},
+	}
+	classified := map[string]bool{}
+	for class, keys := range want {
+		for _, key := range keys {
+			def, ok := Lookup(key)
+			if !ok {
+				t.Fatalf("expected %s to be a known setting", key)
+			}
+			if def.ScopeClass != class {
+				t.Errorf("%s ScopeClass = %v, want %v", key, def.ScopeClass, class)
+			}
+			classified[key] = true
 		}
 	}
-
-	globalDefault := []string{"template", "knockdPorts", "knockdTimeout", "pluginLocal"}
-	for _, key := range globalDefault {
-		def, ok := Lookup(key)
-		if !ok {
-			t.Fatalf("expected %s to be a known setting", key)
-		}
-		if def.ScopeClass != ScopeClassGlobalDefault {
-			t.Errorf("%s ScopeClass = %v, want ScopeClassGlobalDefault", key, def.ScopeClass)
+	// Everything else is a project setting.
+	for _, def := range Settings {
+		if !classified[def.Key] && def.ScopeClass != ClassProject {
+			t.Errorf("%s ScopeClass = %v, want %v", def.Key, def.ScopeClass, ClassProject)
 		}
 	}
+}
 
-	projectEligible := []string{"projectName", "theme", "branch", "remoteDomain", "wpImage", "wpDbPassword"}
-	for _, key := range projectEligible {
-		def, ok := Lookup(key)
-		if !ok {
-			t.Fatalf("expected %s to be a known setting", key)
+func TestScopeClassAllows(t *testing.T) {
+	cases := []struct {
+		class                  ScopeClass
+		global, project, local bool
+	}{
+		{ClassPersonal, true, false, true},
+		{ClassProject, false, true, true},
+		{ClassShared, true, true, true},
+	}
+	for _, c := range cases {
+		got := []bool{c.class.Allows(ScopeGlobal), c.class.Allows(ScopeProject), c.class.Allows(ScopeLocal)}
+		want := []bool{c.global, c.project, c.local}
+		for i, scope := range []Scope{ScopeGlobal, ScopeProject, ScopeLocal} {
+			if got[i] != want[i] {
+				t.Errorf("%v.Allows(%v) = %v, want %v", c.class, scope, got[i], want[i])
+			}
 		}
-		if def.ScopeClass != ScopeClassProjectEligible {
-			t.Errorf("%s ScopeClass = %v, want ScopeClassProjectEligible", key, def.ScopeClass)
-		}
+	}
+	if !Allowed("someUnknownKey", ScopeGlobal) || !Allowed("someUnknownKey", ScopeProject) {
+		t.Error("unknown keys should be allowed anywhere")
 	}
 }
 

@@ -172,8 +172,8 @@ func initConfig() {
 	}
 }
 
-// LoadConfigForProject merges every config layer (the schema defaults,
-// global, the project's own defaults.toml, jcore.toml, local) for
+// LoadConfigForProject merges every config layer (the schema defaults, the
+// project's own defaults.toml, global, jcore.toml, local) for
 // projectRoot into the global viper singleton, branch-adjusted for
 // projectRoot's currently checked-out git branch. It's exactly what
 // initConfig does using the CWD-derived project root at startup, exposed
@@ -190,26 +190,27 @@ func LoadConfigForProject(projectRoot string) {
 		viper.SetDefault(key, value)
 	}
 
-	// 2. Global Config
-	if globalPath, err := config.GetConfigPath(config.ScopeGlobal, ""); err == nil {
-		mergeTOMLWithBranchOverlay(globalPath, branch, "Loaded global config from "+globalPath)
+	// 2. The project's defaults.toml (the per-template defaults scaffolded
+	// into every project, distinct from jcore.toml), below the global
+	// config so a developer's own defaults for shared settings win over
+	// the template's.
+	if projectRoot != "" {
+		projectDefaults := filepath.Join(projectRoot, "defaults.toml")
+		mergeConfigLayer(projectDefaults, config.ScopeProject, branch, "Loaded project defaults from "+projectDefaults)
 	}
 
-	// 3. Project & Local Config
+	// 3. Global config.
+	if globalPath, err := config.GetConfigPath(config.ScopeGlobal, ""); err == nil {
+		mergeConfigLayer(globalPath, config.ScopeGlobal, branch, "Loaded global config from "+globalPath)
+	}
+
+	// 4. Project and local config.
 	if projectRoot != "" {
-		// Project Defaults (the per-template defaults.toml scaffolded
-		// into every project, distinct from jcore.toml)
-		projectDefaults := filepath.Join(projectRoot, "defaults.toml")
-		mergeTOMLWithBranchOverlay(projectDefaults, branch, "Loaded project defaults from "+projectDefaults)
-
-		// Project Config
 		if projectConfig, err := config.GetConfigPath(config.ScopeProject, projectRoot); err == nil {
-			mergeTOMLWithBranchOverlay(projectConfig, branch, "Loaded project config from "+projectConfig)
+			mergeConfigLayer(projectConfig, config.ScopeProject, branch, "Loaded project config from "+projectConfig)
 		}
-
-		// Local Config
 		if localConfig, err := config.GetConfigPath(config.ScopeLocal, projectRoot); err == nil {
-			mergeTOMLWithBranchOverlay(localConfig, branch, "Loaded local config from "+localConfig)
+			mergeConfigLayer(localConfig, config.ScopeLocal, branch, "Loaded local config from "+localConfig)
 		}
 
 		// Inside a project, `template` is that project's own template, not
@@ -219,14 +220,16 @@ func LoadConfigForProject(projectRoot string) {
 	}
 }
 
-// mergeTOMLWithBranchOverlay loads path — applying any "branch-<branch>"
-// override table it contains, so a project's jcore.toml (or any other
-// scope's file) can vary a setting by the currently checked-out git
-// branch — and merges the result into the global viper config at its
-// normal, call-order-determined precedence. Missing or effectively empty
-// files are silently skipped, matching the previous os.Stat-gated behavior.
-func mergeTOMLWithBranchOverlay(path, branch, loadedMsg string) {
-	merged, err := config.LoadTOMLWithBranchOverlay(path, branch)
+// mergeConfigLayer loads path as scope's config layer (see
+// config.LoadLayer: branch-adjusted, without settings that don't belong in
+// that scope, each warned about) and merges it into the global viper
+// config at its normal, call-order-determined precedence. Missing or
+// effectively empty files are silently skipped.
+func mergeConfigLayer(path string, scope config.Scope, branch, loadedMsg string) {
+	merged, warnings, err := config.LoadLayer(path, scope, branch)
+	for _, w := range warnings {
+		logging.Warn("%s", w)
+	}
 	if err != nil || len(merged) == 0 {
 		return
 	}

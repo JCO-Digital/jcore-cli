@@ -32,15 +32,11 @@ func targetLabel(t editTarget) string {
 // false), the edit is written back to that exact spot — its scope, and
 // its branch override table if that's specifically where it came from.
 // Writing anywhere else wouldn't change what's actually in effect: a more
-// specific override would still win. This matters in practice — e.g. a
-// hand-set or legacy-CLI-written project-level override of a nominally
-// global-only setting (CLI Behavior category) needs to be editable right
-// where it is, not redirected to Global where the edit would be silently
-// shadowed by the untouched project override.
+// specific override would still win. Resolve skips values in a file their
+// scope class doesn't allow, so that spot is always a valid one.
 //
-// Only a genuinely fresh value (res.IsDefault) picks a scope by category:
-// Global for CLI-behavior settings and anything edited outside a project,
-// Project otherwise.
+// A fresh value (res.IsDefault) goes to the setting's default scope (see
+// config.DefaultScope).
 func targetFor(def config.SettingDef, res config.Resolution, projectRoot, branch string) editTarget {
 	if !res.IsDefault {
 		t := editTarget{scope: res.SourceScope}
@@ -49,11 +45,7 @@ func targetFor(def config.SettingDef, res config.Resolution, projectRoot, branch
 		}
 		return t
 	}
-
-	if def.ScopeClass == config.ScopeClassGlobalOnly || projectRoot == "" {
-		return editTarget{scope: config.ScopeGlobal}
-	}
-	return editTarget{scope: config.ScopeProject}
+	return editTarget{scope: config.DefaultScope(def.Key, projectRoot != "")}
 }
 
 // afterEditCommitted runs once a new value has been chosen (m.pendingValue
@@ -66,19 +58,14 @@ func (m Model) afterEditCommitted() (tea.Model, tea.Cmd) {
 // failure it drops back to the edit screen with an error rather than
 // losing the in-progress edit.
 //
-// Scope validation (the rule that global-only settings can't be written
-// at Project scope) only applies when target was freshly chosen by
-// category — not when it was read back from an existing override, which
-// must remain editable in place even if it sits somewhere that rule
-// wouldn't allow for a brand-new value.
+// The target is validated against the setting's scope class (see
+// config.ValidateScope) before anything is written.
 func (m Model) commitSave(target editTarget) (tea.Model, tea.Cmd) {
-	if m.editingRes.IsDefault {
-		if err := config.ValidateScope(m.editingDef.Key, target.scope, m.projectRoot); err != nil {
-			m.status = err.Error()
-			m.isError = true
-			m.state = stateEditing
-			return m, nil
-		}
+	if err := config.ValidateScope(m.editingDef.Key, target.scope, m.projectRoot); err != nil {
+		m.status = err.Error()
+		m.isError = true
+		m.state = stateEditing
+		return m, nil
 	}
 
 	store, err := config.OpenStore(target.scope, m.projectRoot, m.branch)
