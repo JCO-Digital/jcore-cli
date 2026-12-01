@@ -6,7 +6,6 @@ type ExternalCommand struct {
 }
 
 var ProjectFolders = []string{
-	".jcore/wordpress",
 	".jcore/ssl",
 	".jcore/sql",
 }

@@ -230,9 +230,10 @@ func resolveHostPath(projectDir, source string) (string, bool) {
 //   - bind-mount sources, which compose creates as folders;
 //   - mount points inside bind-mounted folders: a mount whose container
 //     target lies inside another bind mount's target needs its mount point
-//     to exist in that folder on the host. With ./.jcore/wordpress mounted
-//     at /var/www/html and ./wp-content at /var/www/html/wp-content, that's
-//     ./.jcore/wordpress/wp-content.
+//     to exist in that folder on the host. With ./wp-content mounted at
+//     /var/www/html/wp-content and a mounts entry for ./build at
+//     /var/www/html/wp-content/themes/site/build, that's
+//     ./wp-content/themes/site/build.
 //
 // Docker creates all of these as root. Folders other than read-only
 // bind-mount sources are marked to be checked for writability.

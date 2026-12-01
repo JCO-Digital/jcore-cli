@@ -73,7 +73,7 @@ func currentProjectDir() string {
 
 // prepareStart runs every step of `start` that comes before docker compose
 // up: pre-flight checks, project configuration, conflict checks, the shared
-// proxy, dependencies and bind-mounted folders. It reports whether they all
+// proxy, bind-mounted folders and dependencies. It reports whether they all
 // succeeded, having printed the error otherwise.
 func prepareStart(cmd *cobra.Command, projectDir string) bool {
 	if !checkFolders() || !checkDocker() {
@@ -102,12 +102,6 @@ func prepareStart(cmd *cobra.Command, projectDir string) bool {
 		return false
 	}
 
-	forceInstall, _ := cmd.Flags().GetBool("install")
-	if err := project.InstallDependencies(projectDir, forceInstall); err != nil {
-		fmt.Printf("Error installing dependencies: %v\n", err)
-		return false
-	}
-
 	// Create every folder docker compose would create, before docker
 	// itself does - as root, leaving it unwritable by build scripts
 	// running as a normal user - and refuse to start on folders that
@@ -116,6 +110,20 @@ func prepareStart(cmd *cobra.Command, projectDir string) bool {
 		fmt.Printf("Error: %v\n", err)
 		fmt.Println("Aborting start.")
 		return false
+	}
+
+	forceInstall, _ := cmd.Flags().GetBool("install")
+	if err := project.InstallDependencies(projectDir, forceInstall); err != nil {
+		fmt.Printf("Error installing dependencies: %v\n", err)
+		return false
+	}
+
+	if err := project.DisableAutomaticUpdates(projectDir); err != nil {
+		fmt.Printf("Error: %v\n", err)
+		return false
+	}
+	if notice := project.LegacyWebrootNotice(projectDir); notice != "" {
+		fmt.Println(notice)
 	}
 	return true
 }

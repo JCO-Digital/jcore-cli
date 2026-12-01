@@ -208,7 +208,7 @@ func TestValidateMount(t *testing.T) {
 func TestComposeHostPaths_IncludesMounts(t *testing.T) {
 	viper.Reset()
 	t.Cleanup(viper.Reset)
-	viper.Set("mounts", []string{"./vue/dist/static:/var/www/html/static"})
+	viper.Set("mounts", []string{"./vue/dist/static:/var/www/html/wp-content/themes/site/static"})
 
 	dir := t.TempDir()
 	if err := WriteComposeFile(dir); err != nil {
@@ -224,8 +224,8 @@ func TestComposeHostPaths_IncludesMounts(t *testing.T) {
 	}
 	for _, want := range []string{
 		filepath.Join(dir, "vue/dist/static"),
-		// The mount point inside the ./.jcore/wordpress bind mount.
-		filepath.Join(dir, ".jcore/wordpress/static"),
+		// The mount point inside the ./wp-content bind mount.
+		filepath.Join(dir, "wp-content/themes/site/static"),
 	} {
 		if !slices.Contains(got, want) {
 			t.Errorf("ComposeHostPaths() = %v, want it to include %s", got, want)
