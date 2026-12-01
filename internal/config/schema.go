@@ -129,6 +129,7 @@ var Settings = []SettingDef{
 	{Key: "wpDebugLog", Type: TypeBool, Default: false, Category: "WordPress", ScopeClass: ClassShared, Description: "Enable WP_DEBUG_LOG."},
 	{Key: "wpDebugDisplay", Type: TypeBool, Default: true, Category: "WordPress", ScopeClass: ClassShared, Description: "Enable WP_DEBUG_DISPLAY."},
 	{Key: "objectCache", Type: TypeBool, Default: true, Category: "WordPress", ScopeClass: ClassShared, Description: "Use the Redis object cache drop-in from the SpinupWP plugin, as on production, when the project has that plugin."},
+	{Key: "multiSite", Type: TypeBool, Default: false, Category: "WordPress", Description: "The site is a subdomain multisite network: adds the multisite constants to wp-config.php."},
 	{Key: "mounts", Type: TypeStringSlice, Category: "WordPress", Description: "Extra bind mounts for the wordpress and web containers, as \"./source:/target\" with the source relative to the project root."},
 	{Key: "mediaPullLegacy", Type: TypeBool, Default: false, Category: "WordPress", Description: "Deprecated: use the project's legacy in-container script (importmedia) for pulling media."},
 	{Key: "xdebugPort", Type: TypeInt, Default: 9003, Category: "WordPress", ScopeClass: ClassPersonal, Description: "Port Xdebug connects back to the IDE on. Give concurrently debugged projects different ports."},
