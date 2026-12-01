@@ -115,9 +115,10 @@ start, so every project runs the current ones. Don't edit them in
 
 Older projects carry their own copies of these files in `.config`. Without
 local changes jcore ignores them, and they can be deleted once everyone on
-the project runs jcore 4.11 or later. With local changes jcore keeps using
-them, but they no longer get updates: move the project-specific parts into
-the hooks, then delete them.
+the project runs jcore 4.11 or later: `jcore tidy` deletes them, along with
+other files jcore has replaced. With local changes jcore keeps using them,
+but they no longer get updates: move the project-specific parts into the
+hooks, then delete them.
 
 WordPress core and `wp-config.php` live in the project's `wordpress` Docker
 volume, not in the project folder. Change `wp-config.php` with
