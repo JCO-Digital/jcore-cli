@@ -48,6 +48,7 @@ A setting in a file it doesn't belong in is ignored, with a warning that says ho
 | `mediaPullLegacy`  | project  | boolean | `false`                                   | Deprecated: use the legacy in-container script (`importmedia`) for pulling media.                     |
 | `mode`             | personal | string  | `"foreground"`                            | Docker run mode (`foreground` or `background`).                                                       |
 | `mounts`           | project  | array   | `[]`                                      | Extra bind mounts for the `wordpress` and `web` containers, e.g. `"./app:/var/www/html/app"`. The source is relative to the project root. |
+| `multiSite`        | project  | boolean | `false`                                   | The site is a subdomain multisite network: adds the multisite constants to `wp-config.php`.          |
 | `objectCache`      | shared   | boolean | `true`                                    | Use the Redis object cache drop-in from the SpinupWP plugin, as on production, when the project has that plugin. |
 | `phpVersion`       | project  | string  | (from `composer.json`, else the template) | PHP version `composer.json` targets (`config.platform.php`). `"8.4"` tracks the latest patch on `jcore update project`; `"8.4.12"` pins it. `jcore config set php` sets it too. |
 | `pluginExclude`    | project  | array   | `[]`                                      | Plugins to exclude from syncing.                                                                      |

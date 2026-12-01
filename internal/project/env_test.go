@@ -9,6 +9,24 @@ import (
 	"github.com/spf13/viper"
 )
 
+// TestGenerateEnvFile_MultiSiteSetting checks multiSite reaches the
+// container as MULTISITE, which wp-config-local.php reads to add the
+// multisite constants to wp-config.php.
+func TestGenerateEnvFile_MultiSiteSetting(t *testing.T) {
+	viper.Reset()
+	defer viper.Reset()
+	viper.Set("multiSite", true)
+
+	dir := t.TempDir()
+	if err := GenerateEnvFile(dir); err != nil {
+		t.Fatalf("GenerateEnvFile error = %v", err)
+	}
+
+	if got := readEnvVar(t, dir, "MULTISITE"); got != "true" {
+		t.Errorf("MULTISITE = %q, want %q", got, "true")
+	}
+}
+
 // TestGenerateEnvFile_ReplaceAlwaysIncludesDefaultDomainRow reproduces the
 // legacy TypeScript CLI's createEnv(), which always added a
 // "//remoteDomain|//localDomain" row to REPLACE so `jcore pull db` rewrites

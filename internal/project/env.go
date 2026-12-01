@@ -54,6 +54,7 @@ func GenerateEnvFile(projectDir string) error {
 		"wpDebugLog":     "WP_DEBUG_LOG",
 		"wpDebugDisplay": "WP_DEBUG_DISPLAY",
 		"objectCache":    "OBJECT_CACHE",
+		"multiSite":      "MULTISITE",
 		"remoteHost":     "REMOTE_HOST",
 		"remotePath":     "REMOTE_PATH",
 		"knockdPorts":    "KNOCKD_PORTS",
