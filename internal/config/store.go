@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -35,10 +36,15 @@ type Store struct {
 // it just yields an empty Store, ready to be written to via Set/Save.
 // branch is the currently checked-out git branch (see project.CurrentBranch);
 // pass "" to disable branch overrides entirely (e.g. outside a project).
+// Branch overrides only apply to project files: the global config's branch
+// tables are kept on Save but never applied.
 func OpenStore(scope Scope, projectRoot string, branch string) (*Store, error) {
 	path, err := GetConfigPath(scope, projectRoot)
 	if err != nil {
 		return nil, err
+	}
+	if scope == ScopeGlobal {
+		branch = ""
 	}
 
 	decoded, err := parseTOMLFile(path)
@@ -168,6 +174,41 @@ func (s *Store) UnsetForBranch(branch, key string) error {
 	return nil
 }
 
+// Disallowed returns the keys set in this file, at the top level or in any
+// branch table, whose scope class doesn't allow them here (see
+// ScopeClass.Allows). They're ignored when the config is read.
+func (s *Store) Disallowed() []string {
+	seen := map[string]bool{}
+	var keys []string
+	check := func(table map[string]any) {
+		for k := range table {
+			if !Allowed(k, s.scope) && !seen[k] {
+				seen[k] = true
+				keys = append(keys, k)
+			}
+		}
+	}
+	check(s.data)
+	for _, table := range s.branches {
+		check(table)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// RemoveDisallowed deletes every Disallowed key from this file's top-level
+// settings and branch tables, and returns them.
+func (s *Store) RemoveDisallowed() []string {
+	keys := s.Disallowed()
+	for _, k := range keys {
+		delete(s.data, k)
+		for _, table := range s.branches {
+			delete(table, k)
+		}
+	}
+	return keys
+}
+
 // Save writes the store's current contents back to its file: the
 // top-level settings plus every branch override table, verbatim.
 func (s *Store) Save() error {
@@ -205,39 +246,46 @@ type Resolution struct {
 }
 
 // Resolve returns the effective value of key, checking every layer in the
-// exact same precedence order the running CLI itself merges them in (see
-// cmd/root.go's initConfig): Local overrides Project (jcore.toml) overrides
-// the project's own defaults.toml overrides Global overrides the setting's
-// schema default. Local and
-// Project layers are only checked when projectRoot is non-empty. Within
-// each of those files, a "branch-<branch>" table (if present and branch is
-// non-empty) overrides that same file's own top-level values.
+// same precedence order the running CLI merges them in (see cmd/root.go's
+// LoadConfigForProject): Local overrides Project (jcore.toml) overrides
+// Global overrides the project's own defaults.toml overrides the setting's
+// schema default. Local, Project and defaults.toml are only checked when
+// projectRoot is non-empty. Within each project file, a "branch-<branch>"
+// table (if present and branch is non-empty) overrides that same file's
+// own top-level values. A value in a file its scope class doesn't allow is
+// skipped, as the running CLI ignores it.
 //
 // Only Local, Project, and Global are scopes the TUI/`config set` can write
-// to — a value sourced from the project defaults.toml or the embedded
-// defaults is still reported as IsDefault (nothing you can override with
-// `config set` is actually setting it).
+// to — a value sourced from the project defaults.toml is still reported as
+// IsDefault (nothing you can override with `config set` is actually
+// setting it).
 func Resolve(key string, projectRoot string, branch string) (Resolution, error) {
 	key = CanonicalKey(key)
-	if projectRoot != "" {
-		for _, scope := range []Scope{ScopeLocal, ScopeProject} {
-			store, err := OpenStore(scope, projectRoot, branch)
-			if err != nil {
-				continue
-			}
-			if v, fromBranch, ok := store.getWithSource(key); ok {
-				return Resolution{Value: v, SourceScope: scope, FromBranchOverride: fromBranch}, nil
-			}
+	fromStore := func(scope Scope) (Resolution, bool) {
+		if !Allowed(key, scope) {
+			return Resolution{}, false
 		}
-
-		if v, ok := projectDefaultsFile(projectRoot, branch)[key]; ok {
-			return Resolution{Value: normalizeValue(v), IsDefault: true}, nil
+		store, err := OpenStore(scope, projectRoot, branch)
+		if err != nil {
+			return Resolution{}, false
 		}
+		v, fromBranch, ok := store.getWithSource(key)
+		return Resolution{Value: v, SourceScope: scope, FromBranchOverride: fromBranch}, ok
 	}
 
-	if store, err := OpenStore(ScopeGlobal, projectRoot, branch); err == nil {
-		if v, fromBranch, ok := store.getWithSource(key); ok {
-			return Resolution{Value: v, SourceScope: ScopeGlobal, FromBranchOverride: fromBranch}, nil
+	if projectRoot != "" {
+		for _, scope := range []Scope{ScopeLocal, ScopeProject} {
+			if res, ok := fromStore(scope); ok {
+				return res, nil
+			}
+		}
+	}
+	if res, ok := fromStore(ScopeGlobal); ok {
+		return res, nil
+	}
+	if projectRoot != "" {
+		if v, ok := projectDefaultsFile(projectRoot, branch)[key]; ok {
+			return Resolution{Value: normalizeValue(v), IsDefault: true}, nil
 		}
 	}
 
@@ -257,7 +305,8 @@ func projectDefaultsFile(projectRoot string, branch string) map[string]any {
 		return map[string]any{}
 	}
 	top, branches := splitBranchTables(decoded)
-	return applyBranch(top, branches, branch)
+	values, _ := allowedOnly(applyBranch(top, branches, branch), ScopeProject)
+	return values
 }
 
 // ProjectDefaultsFile is projectDefaultsFile's exported, value-normalized
@@ -289,6 +338,56 @@ func LoadTOMLWithBranchOverlay(path string, branch string) (map[string]any, erro
 	}
 	top, branches := splitBranchTables(decoded)
 	return applyBranch(top, branches, branch), nil
+}
+
+// LoadLayer reads the config file at path as the given scope's layer of the
+// running CLI's config (a project's defaults.toml loads as ScopeProject):
+// its top-level settings with the matching "branch-<branch>" table merged
+// in, minus the settings whose scope class doesn't allow them there. It
+// returns a warning for each setting it leaves out, and for branch tables
+// in the global config, which are ignored. A missing file yields an empty
+// map, not an error.
+func LoadLayer(path string, scope Scope, branch string) (map[string]any, []string, error) {
+	decoded, err := parseTOMLFile(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	top, branches := splitBranchTables(decoded)
+
+	var warnings []string
+	if scope == ScopeGlobal {
+		if len(branches) > 0 {
+			warnings = append(warnings, fmt.Sprintf("Ignoring the [branch-*] tables in %s: branch overrides only work in a project's own config files.", path))
+		}
+		branch = ""
+	}
+
+	values, ignored := allowedOnly(applyBranch(top, branches, branch), scope)
+	for _, key := range ignored {
+		def, _ := Lookup(key)
+		fix := "`jcore update project` removes it."
+		if scope == ScopeGlobal {
+			fix = "Remove it with `jcore config unset --global " + key + "`."
+		}
+		warnings = append(warnings, fmt.Sprintf("Ignoring %s in %s: it's a %s setting, which belongs in %s. %s", key, path, def.ScopeClass, def.ScopeClass.Where(), fix))
+	}
+	return values, warnings, nil
+}
+
+// allowedOnly returns values without the keys scope may not set, and those
+// keys, sorted. values itself is never mutated.
+func allowedOnly(values map[string]any, scope Scope) (map[string]any, []string) {
+	kept := make(map[string]any, len(values))
+	var ignored []string
+	for k, v := range values {
+		if Allowed(k, scope) {
+			kept[k] = v
+		} else {
+			ignored = append(ignored, k)
+		}
+	}
+	sort.Strings(ignored)
+	return kept, ignored
 }
 
 // parseTOMLFile reads and decodes path. A missing file yields an empty map,
@@ -349,24 +448,34 @@ func applyBranch(top map[string]any, branches map[string]map[string]any, branch 
 }
 
 // ValidateScope reports whether key may be written at requestedScope, given
-// whether we're currently inside a project (projectRoot != ""). This mirrors
-// the legacy TypeScript CLI's validateScope, including one intentional
-// asymmetry it had: a global-only setting may still be written at Local
-// scope, even though it may not be written at Project scope. That's kept
-// as-is for behavioral fidelity, not fixed as a bug.
+// whether we're currently inside a project (projectRoot != "").
 func ValidateScope(key string, requestedScope Scope, projectRoot string) error {
 	if projectRoot == "" && (requestedScope == ScopeLocal || requestedScope == ScopeProject) {
 		return fmt.Errorf("not in a jcore project")
 	}
 
 	def, known := Lookup(CanonicalKey(key))
-	if !known {
+	if !known || def.ScopeClass.Allows(requestedScope) {
 		return nil
 	}
-	if def.ScopeClass == ScopeClassGlobalOnly && requestedScope == ScopeProject {
-		return fmt.Errorf("%s is a global-only setting; use global or local scope", key)
+	return fmt.Errorf("%s is a %s setting, which belongs in %s", def.Key, def.ScopeClass, def.ScopeClass.Where())
+}
+
+// DefaultScope is the scope a setting is written to when none is asked
+// for: the global config for personal settings, jcore.toml for project
+// settings, and for shared settings jcore.toml inside a project and the
+// global config outside one.
+func DefaultScope(key string, inProject bool) Scope {
+	def, known := Lookup(CanonicalKey(key))
+	switch {
+	case !known && !inProject:
+		return ScopeGlobal
+	case def.ScopeClass == ClassPersonal:
+		return ScopeGlobal
+	case def.ScopeClass == ClassShared && !inProject:
+		return ScopeGlobal
 	}
-	return nil
+	return ScopeProject
 }
 
 // normalizeValue converts go-toml/v2's decoded types (int64, []any) into

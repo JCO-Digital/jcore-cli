@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -177,5 +178,53 @@ func TestLoadConfigForProject_GlobalOverridesDefault(t *testing.T) {
 
 	if viper.GetBool("install") {
 		t.Error("install = true, want false from the global config")
+	}
+}
+
+// The layers merge as: schema default < defaults.toml < global < jcore.toml
+// < local, and a setting in a file it doesn't belong in is ignored.
+func TestLoadConfigForProject_LayersAndScopes(t *testing.T) {
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	root := t.TempDir()
+
+	write := func(path, content string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(root, "defaults.toml"), "wpImage = \"from-defaults\"\nwpVersion = \"from-defaults\"\n")
+	write(filepath.Join(home, ".config/jcore/config.toml"), "wpImage = \"from-global\"\nremoteHost = \"leaked@example.org\"\n")
+	write(filepath.Join(root, "jcore.toml"), "remoteHost = \"project@example.org\"\nlogLevel = 4\ninstall = false\n")
+	write(filepath.Join(root, ".localConfig.toml"), "mode = \"background\"\n")
+
+	LoadConfigForProject(root)
+
+	checks := map[string]any{
+		"wpImage":    "from-global",         // global beats the template's defaults.toml
+		"wpVersion":  "from-defaults",       // nothing above defaults.toml
+		"remoteHost": "project@example.org", // jcore.toml; the global value is ignored anyway
+		"logLevel":   logging.LevelInfo,     // personal setting in jcore.toml: ignored
+		"install":    false,                 // shared: jcore.toml may set it
+		"mode":       "background",          // local may set personal settings
+	}
+	for key, want := range checks {
+		if got := viper.Get(key); fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("%s = %#v, want %#v", key, got, want)
+		}
+	}
+
+	// Outside the project, the project setting in the global config is
+	// still ignored.
+	viper.Reset()
+	LoadConfigForProject("")
+	if got := viper.GetString("remoteHost"); got != "" {
+		t.Errorf("remoteHost outside a project = %q, want it ignored", got)
 	}
 }

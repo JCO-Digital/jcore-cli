@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -289,15 +290,20 @@ func TestResolvePrecedence(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("HOME", t.TempDir())
 
-	const key = "theme"
+	const key = "wpImage" // a shared setting, allowed in every scope
 
-	// Nothing set anywhere: falls back to schema default.
+	// The global config outranks the project's defaults.toml.
+	if err := os.WriteFile(filepath.Join(root, "defaults.toml"), []byte(`wpImage = "from-defaults"`+"\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Nothing set anywhere but defaults.toml.
 	res, err := Resolve(key, root, "")
 	if err != nil {
 		t.Fatalf("Resolve error = %v", err)
 	}
-	if !res.IsDefault {
-		t.Fatalf("expected default resolution, got %+v", res)
+	if !res.IsDefault || res.Value != "from-defaults" {
+		t.Fatalf("expected the defaults.toml value as a default, got %+v", res)
 	}
 
 	global, _ := OpenStore(ScopeGlobal, root, "")
@@ -405,18 +411,23 @@ func TestProjectDefaultsFile(t *testing.T) {
 	root := t.TempDir()
 
 	content := `pluginGit = ["lohko"]
-logLevel = 2
+knockdTimeout = 2
+logLevel = 3
 
 [branch-staging]
-logLevel = 5
+knockdTimeout = 5
 `
 	if err := os.WriteFile(filepath.Join(root, "defaults.toml"), []byte(content), 0644); err != nil {
 		t.Fatal(err)
 	}
 
 	settings := ProjectDefaultsFile(root, "")
-	if got, ok := settings["logLevel"].(int); !ok || got != 2 {
-		t.Fatalf("ProjectDefaultsFile()[logLevel] = %#v, want int 2", settings["logLevel"])
+	if got, ok := settings["knockdTimeout"].(int); !ok || got != 2 {
+		t.Fatalf("ProjectDefaultsFile()[knockdTimeout] = %#v, want int 2", settings["knockdTimeout"])
+	}
+	// A personal setting doesn't belong in a project file.
+	if v, ok := settings["logLevel"]; ok {
+		t.Fatalf("ProjectDefaultsFile()[logLevel] = %#v, want it ignored", v)
 	}
 	slice, ok := settings["pluginGit"].([]string)
 	if !ok || len(slice) != 1 || slice[0] != "lohko" {
@@ -424,8 +435,8 @@ logLevel = 5
 	}
 
 	staging := ProjectDefaultsFile(root, "staging")
-	if got, ok := staging["logLevel"].(int); !ok || got != 5 {
-		t.Fatalf(`ProjectDefaultsFile(root, "staging")[logLevel] = %#v, want int 5 (branch override)`, staging["logLevel"])
+	if got, ok := staging["knockdTimeout"].(int); !ok || got != 5 {
+		t.Fatalf(`ProjectDefaultsFile(root, "staging")[knockdTimeout] = %#v, want int 5 (branch override)`, staging["knockdTimeout"])
 	}
 
 	if got := ProjectDefaultsFile(t.TempDir(), ""); len(got) != 0 {
@@ -671,12 +682,12 @@ func TestValidateScope(t *testing.T) {
 		projectRoot string
 		wantErr     bool
 	}{
-		{"project-eligible key at project scope, in project", "projectName", ScopeProject, "/tmp/proj", false},
-		{"project-eligible key at project scope, no project", "projectName", ScopeProject, "", true},
-		{"project-eligible key at local scope, no project", "projectName", ScopeLocal, "", true},
-		{"global-only key at global scope", "debug", ScopeGlobal, "", false},
-		{"global-only key at project scope errors", "debug", ScopeProject, "/tmp/proj", true},
-		{"global-only key at local scope is allowed (legacy quirk)", "debug", ScopeLocal, "/tmp/proj", false},
+		{"project key at project scope, in project", "projectName", ScopeProject, "/tmp/proj", false},
+		{"project key at project scope, no project", "projectName", ScopeProject, "", true},
+		{"project key at local scope, no project", "projectName", ScopeLocal, "", true},
+		{"personal key at global scope", "debug", ScopeGlobal, "", false},
+		{"personal key at project scope errors", "debug", ScopeProject, "/tmp/proj", true},
+		{"personal key at local scope is allowed", "debug", ScopeLocal, "/tmp/proj", false},
 		{"unknown key is unrestricted", "someFutureKey", ScopeProject, "/tmp/proj", false},
 	}
 
@@ -687,5 +698,165 @@ func TestValidateScope(t *testing.T) {
 				t.Fatalf("ValidateScope(%q, %v, %q) error = %v, wantErr %v", tc.key, tc.scope, tc.projectRoot, err, tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestLoadLayer_FiltersByScope(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "jcore.toml")
+	content := `remoteHost = "x@example.org"
+install = false
+logLevel = 4
+outdir = "dist"
+
+[branch-staging]
+xdebugPort = 9100
+`
+	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	values, warnings, err := LoadLayer(path, ScopeProject, "staging")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"remoteHost", "install", "outdir"} {
+		if _, ok := values[key]; !ok {
+			t.Errorf("LoadLayer dropped %s, which jcore.toml may set", key)
+		}
+	}
+	for _, key := range []string{"logLevel", "xdebugPort"} {
+		if _, ok := values[key]; ok {
+			t.Errorf("LoadLayer kept personal setting %s from jcore.toml", key)
+		}
+	}
+	if len(warnings) != 2 || !strings.Contains(warnings[0], "logLevel") || !strings.Contains(warnings[1], "xdebugPort") {
+		t.Errorf("warnings = %q, want one each for logLevel and xdebugPort", warnings)
+	}
+}
+
+func TestLoadLayer_Global(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	content := `remoteHost = "x@example.org"
+logLevel = 3
+wpImage = "custom"
+
+[branch-main]
+wpImage = "branch"
+`
+	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	values, warnings, err := LoadLayer(path, ScopeGlobal, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := values["remoteHost"]; ok {
+		t.Error("LoadLayer kept project setting remoteHost from the global config")
+	}
+	if values["logLevel"] != int64(3) {
+		t.Errorf("logLevel = %#v, want 3", values["logLevel"])
+	}
+	if values["wpImage"] != "custom" {
+		t.Errorf("wpImage = %#v, want custom (branch tables don't apply in the global config)", values["wpImage"])
+	}
+	if len(warnings) != 2 {
+		t.Errorf("warnings = %q, want one for the branch tables and one for remoteHost", warnings)
+	}
+}
+
+// Resolve skips a value in a file its scope class doesn't allow.
+func TestResolveSkipsDisallowedValues(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+
+	project, _ := OpenStore(ScopeProject, root, "")
+	_ = project.Set("logLevel", "4")
+	_ = project.Save()
+	global, _ := OpenStore(ScopeGlobal, root, "")
+	_ = global.Set("remoteHost", "x@example.org")
+	_ = global.Save()
+
+	if res, _ := Resolve("logLevel", root, ""); !res.IsDefault || res.Value != 2 {
+		t.Errorf("Resolve(logLevel) = %+v, want the default 2", res)
+	}
+	if res, _ := Resolve("remoteHost", root, ""); !res.IsDefault || res.Value != nil {
+		t.Errorf("Resolve(remoteHost) = %+v, want unset", res)
+	}
+}
+
+func TestStoreRemoveDisallowed(t *testing.T) {
+	root := t.TempDir()
+	content := `remoteHost = "x@example.org"
+mode = "background"
+
+[branch-staging]
+remoteHost = "y@example.org"
+verbose = true
+`
+	if err := os.WriteFile(filepath.Join(root, "jcore.toml"), []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+	store, err := OpenStore(ScopeProject, root, "staging")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := store.RemoveDisallowed(); !reflect.DeepEqual(got, []string{"mode", "verbose"}) {
+		t.Fatalf("RemoveDisallowed() = %v, want [mode verbose]", got)
+	}
+	if err := store.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, _ := OpenStore(ScopeProject, root, "staging")
+	if len(reopened.Disallowed()) != 0 {
+		t.Errorf("Disallowed() after removal = %v, want none", reopened.Disallowed())
+	}
+	if v, _ := reopened.Get("remoteHost"); v != "y@example.org" {
+		t.Errorf("remoteHost = %#v, want the branch value kept", v)
+	}
+}
+
+func TestValidateAndDefaultScope(t *testing.T) {
+	root := "/some/project"
+	cases := []struct {
+		key     string
+		scope   Scope
+		wantErr bool
+	}{
+		{"logLevel", ScopeGlobal, false},
+		{"logLevel", ScopeLocal, false},
+		{"logLevel", ScopeProject, true},
+		{"remoteHost", ScopeGlobal, true},
+		{"remoteHost", ScopeProject, false},
+		{"install", ScopeProject, false},
+		{"install", ScopeGlobal, false},
+		{"unknownKey", ScopeGlobal, false},
+	}
+	for _, c := range cases {
+		if err := ValidateScope(c.key, c.scope, root); (err != nil) != c.wantErr {
+			t.Errorf("ValidateScope(%s, %v) = %v, want error %v", c.key, c.scope, err, c.wantErr)
+		}
+	}
+
+	defaults := []struct {
+		key       string
+		inProject bool
+		want      Scope
+	}{
+		{"logLevel", true, ScopeGlobal},
+		{"remoteHost", true, ScopeProject},
+		{"remoteHost", false, ScopeProject}, // refused by ValidateScope outside a project
+		{"install", true, ScopeProject},
+		{"install", false, ScopeGlobal},
+		{"unknownKey", true, ScopeProject},
+		{"unknownKey", false, ScopeGlobal},
+	}
+	for _, c := range defaults {
+		if got := DefaultScope(c.key, c.inProject); got != c.want {
+			t.Errorf("DefaultScope(%s, %v) = %v, want %v", c.key, c.inProject, got, c.want)
+		}
 	}
 }

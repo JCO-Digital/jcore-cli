@@ -32,9 +32,8 @@ func (h headerItem) FilterValue() string { return "" }
 // buildItems constructs the full, ordered list of rows (category headers
 // interleaved with their settings), each setting's value freshly resolved
 // against projectRoot/branch. Outside a project (projectRoot == ""),
-// plain project-eligible settings are left out, since they'd resolve/write
-// against Global scope but are really meant to live in a project's own
-// jcore.toml; global-only and global-default settings stay. A category
+// project settings are left out, since they can't be set in the global
+// config; personal and shared settings stay. A category
 // that ends up with no rows is skipped entirely, not shown as an empty
 // header.
 func buildItems(projectRoot, branch string) []list.Item {
@@ -42,7 +41,7 @@ func buildItems(projectRoot, branch string) []list.Item {
 	for _, category := range config.Categories() {
 		var rows []list.Item
 		for _, def := range config.InCategory(category) {
-			if projectRoot == "" && def.ScopeClass == config.ScopeClassProjectEligible {
+			if projectRoot == "" && def.ScopeClass == config.ClassProject {
 				continue
 			}
 			res, err := config.Resolve(def.Key, projectRoot, branch)

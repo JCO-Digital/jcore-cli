@@ -34,7 +34,7 @@ func asModel(t *testing.T, tm tea.Model) Model {
 	return m
 }
 
-func TestEditProjectEligibleSetting_SavesToProject(t *testing.T) {
+func TestEditProjectSetting_SavesToProject(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("HOME", t.TempDir())
 	m := NewModel(root, "")
@@ -67,13 +67,13 @@ func TestEditProjectEligibleSetting_SavesToProject(t *testing.T) {
 	}
 }
 
-// TestEditProjectEligibleSetting_OutsideProject_NotListed used to expect
-// project-eligible settings like projectName to fall back to editing at
+// TestEditProjectSetting_OutsideProject_NotListed used to expect
+// project settings like projectName to fall back to editing at
 // Global scope when run outside a project. That's no longer how this
 // works: it doesn't make sense to write project settings into the global
 // config, so such settings are simply absent from the list outside a
-// project - see TestBuildItems_OutsideProjectOnlyShowsGlobalOnlySettings.
-func TestEditProjectEligibleSetting_OutsideProject_NotListed(t *testing.T) {
+// project - see TestBuildItems_OutsideProjectOnlyShowsPersonalSettings.
+func TestEditProjectSetting_OutsideProject_NotListed(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
 	m := NewModel("", "") // no project root
@@ -84,7 +84,7 @@ func TestEditProjectEligibleSetting_OutsideProject_NotListed(t *testing.T) {
 	}
 }
 
-func TestEditGlobalOnlySetting_SavesToGlobal(t *testing.T) {
+func TestEditPersonalSetting_SavesToGlobal(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("HOME", t.TempDir())
 
@@ -106,7 +106,7 @@ func TestEditGlobalOnlySetting_SavesToGlobal(t *testing.T) {
 	m = asModel(t, tm)
 
 	if m.state != stateBrowsing {
-		t.Fatalf("state after committing global-only edit = %v, want stateBrowsing", m.state)
+		t.Fatalf("state after committing personal edit = %v, want stateBrowsing", m.state)
 	}
 	if m.isError {
 		t.Fatalf("unexpected error status: %s", m.status)
@@ -173,13 +173,12 @@ func TestEditSelectSetting_PreservesUnlistedCurrentValue(t *testing.T) {
 	}
 }
 
-// TestEditGlobalOnlySetting_WithExistingProjectOverride_EditsInPlace
-// reproduces a real jcore.toml (from before ValidateScope existed, or from
-// the legacy CLI) that already sets "mode" — nominally global-only — at
-// project scope. Editing it must update that project override in place:
-// writing to Global instead would be silently shadowed by the untouched
-// project value, since Project outranks Global in the real merge order.
-func TestEditGlobalOnlySetting_WithExistingProjectOverride_EditsInPlace(t *testing.T) {
+// TestEditPersonalSetting_IgnoresProjectValue reproduces a jcore.toml (from
+// the legacy CLI) that sets the personal setting "mode". That value is
+// ignored, so the setting resolves to its default and an edit goes to the
+// global config, leaving jcore.toml alone (`jcore update project` removes
+// the stray value).
+func TestEditPersonalSetting_IgnoresProjectValue(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("HOME", t.TempDir())
 
@@ -199,41 +198,33 @@ func TestEditGlobalOnlySetting_WithExistingProjectOverride_EditsInPlace(t *testi
 
 	tm, _ := m.startEdit()
 	m = asModel(t, tm)
-	if m.editingRes.SourceScope != config.ScopeProject {
-		t.Fatalf("editingRes.SourceScope = %v, want ScopeProject (that's where the existing value lives)", m.editingRes.SourceScope)
-	}
-	if m.state != stateSelecting {
-		t.Fatalf("state after startEdit = %v, want stateSelecting", m.state)
+	if !m.editingRes.IsDefault || m.editingRes.Value != "foreground" {
+		t.Fatalf("editingRes = %+v, want the default foreground (the project value is ignored)", m.editingRes)
 	}
 
-	// mode's stored value ("bg") isn't one of its declared Options, so it's
-	// prepended as an extra, pre-selected choice: ["bg", "foreground",
-	// "background"]. Move down twice to pick the real "background" option.
-	tm, _ = m.updateSelecting(tea.KeyMsg{Type: tea.KeyDown})
-	m = asModel(t, tm)
+	// Options are ["foreground", "background"], with the current value
+	// selected; move down once to pick "background".
 	tm, _ = m.updateSelecting(tea.KeyMsg{Type: tea.KeyDown})
 	m = asModel(t, tm)
 	tm, _ = m.updateSelecting(tea.KeyMsg{Type: tea.KeyEnter})
 	m = asModel(t, tm)
-
 	if m.isError {
 		t.Fatalf("unexpected error status: %s", m.status)
-	}
-
-	project, err := config.OpenStore(config.ScopeProject, root, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if v, ok := project.Get("mode"); !ok || v != "background" {
-		t.Fatalf("project mode = %#v, %v, want background, true (edit should update the existing project override)", v, ok)
 	}
 
 	global, err := config.OpenStore(config.ScopeGlobal, root, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := global.Get("mode"); ok {
-		t.Fatal("expected no global mode override to have been created")
+	if v, ok := global.Get("mode"); !ok || v != "background" {
+		t.Fatalf("global mode = %#v, %v, want background, true", v, ok)
+	}
+	project, err := config.OpenStore(config.ScopeProject, root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := project.Get("mode"); v != "bg" {
+		t.Fatalf("project mode = %#v, want bg (untouched)", v)
 	}
 }
 
@@ -330,7 +321,7 @@ func TestToggleBoolSetting(t *testing.T) {
 	selectItem(t, &m, "wpDebug")
 
 	// wpDebug defaults to true; toggling should flip it to false and save
-	// directly (wpDebug is project-eligible, and we're inside a project).
+	// directly (wpDebug is project, and we're inside a project).
 	tm, _ := m.startEdit()
 	m = asModel(t, tm)
 	if m.state != stateBrowsing {
@@ -435,13 +426,14 @@ remoteDomain = 'stagingtest.jcore.fi'
 	}
 }
 
-// TestBuildItems_OutsideProjectOnlyShowsGlobalOnlySettings reproduces the
-// case of running `jcore config edit` with no projectRoot: project-eligible
-// settings like remoteDomain don't make sense to edit into the global
-// config, so only global-only (e.g. logLevel) and global-default (e.g.
-// template, knockdPorts) settings should appear - and a category with none of those (e.g. "Domains") should
-// be dropped entirely rather than shown as an empty header.
-func TestBuildItems_OutsideProjectOnlyShowsGlobalOnlySettings(t *testing.T) {
+// TestBuildItems_OutsideProjectOnlyShowsPersonalSettings reproduces the
+// case of running `jcore config edit` with no projectRoot: project
+// project settings like remoteDomain can't be set in the global config, so
+// only personal (e.g. logLevel) and shared (e.g. template, knockdPorts)
+// settings should appear - and a category with none of those (e.g.
+// "Domains") should be dropped entirely rather than shown as an empty
+// header.
+func TestBuildItems_OutsideProjectOnlyShowsPersonalSettings(t *testing.T) {
 	items := buildItems("", "")
 
 	seenKeys := make(map[string]bool)
@@ -450,8 +442,8 @@ func TestBuildItems_OutsideProjectOnlyShowsGlobalOnlySettings(t *testing.T) {
 		switch v := it.(type) {
 		case settingItem:
 			seenKeys[v.def.Key] = true
-			if v.def.ScopeClass == config.ScopeClassProjectEligible {
-				t.Errorf("buildItems(\"\", \"\") included project-eligible setting %q", v.def.Key)
+			if v.def.ScopeClass == config.ClassProject {
+				t.Errorf("buildItems(\"\", \"\") included project setting %q", v.def.Key)
 			}
 		case headerItem:
 			seenCategories[v.category] = true
@@ -459,19 +451,19 @@ func TestBuildItems_OutsideProjectOnlyShowsGlobalOnlySettings(t *testing.T) {
 	}
 
 	if !seenKeys["logLevel"] {
-		t.Error("expected global-only setting logLevel to be present")
+		t.Error("expected personal setting logLevel to be present")
 	}
 	if seenKeys["remoteDomain"] {
-		t.Error("expected project-eligible setting remoteDomain to be absent")
+		t.Error("expected project setting remoteDomain to be absent")
 	}
 	if !seenKeys["knockdPorts"] {
-		t.Error("expected global-default setting knockdPorts to be present outside a project")
+		t.Error("expected shared setting knockdPorts to be present outside a project")
 	}
 	if !seenKeys["knockdTimeout"] {
-		t.Error("expected global-default setting knockdTimeout to be present outside a project")
+		t.Error("expected shared setting knockdTimeout to be present outside a project")
 	}
 	if seenKeys["remoteHost"] {
-		t.Error("expected project-eligible setting remoteHost to be absent")
+		t.Error("expected project setting remoteHost to be absent")
 	}
 	if !seenCategories["Deployment"] {
 		t.Error("expected the Deployment category to be present (has knockd settings)")

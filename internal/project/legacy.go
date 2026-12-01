@@ -114,10 +114,10 @@ func ConvertLegacyConfig(projectDir string, template string) error {
 	setIfPresent(store, "pluginExclude", values["plugin_exclude"])
 	setIfPresent(store, "pluginGit", values["plugin_git"])
 	setIfPresent(store, "pluginInstall", values["plugin_install"])
-	// The legacy INSTALL value is deliberately not carried over: install is
-	// a global-only setting now, and writing it here (as false whenever
-	// config.sh had no INSTALL line) silently turned off dependency
-	// installs for every migrated project.
+	// The legacy INSTALL value is deliberately not carried over: writing it
+	// here (as false whenever config.sh had no INSTALL line) silently
+	// turned off dependency installs for every migrated project. It's left
+	// to each developer's global config, or a deliberate jcore.toml entry.
 
 	return store.Save()
 }

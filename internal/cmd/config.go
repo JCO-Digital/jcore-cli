@@ -160,8 +160,16 @@ func printScope(scope config.Scope, projectRoot, branch, heading string) {
 	sort.Strings(keys)
 
 	for _, k := range keys {
+		var notes []string
 		if branch != "" && store.SourceIsBranchOverride(k) {
-			fmt.Printf("  %s: %s  (%s)\n", styleKey.Render(k), colorizeValue(settings[k]), styleDim.Render("@"+branch))
+			notes = append(notes, "@"+branch)
+		}
+		if !config.Allowed(k, scope) {
+			def, _ := config.Lookup(k)
+			notes = append(notes, fmt.Sprintf("ignored: a %s setting, which belongs in %s", def.ScopeClass, def.ScopeClass.Where()))
+		}
+		if len(notes) > 0 {
+			fmt.Printf("  %s: %s  (%s)\n", styleKey.Render(k), colorizeValue(settings[k]), styleDim.Render(strings.Join(notes, "; ")))
 		} else {
 			fmt.Printf("  %s: %s\n", styleKey.Render(k), colorizeValue(settings[k]))
 		}
@@ -178,10 +186,10 @@ var setCmd = &cobra.Command{
 		value := args[1]
 
 		projectRoot, _ := project.FindProjectRoot()
-		scope := resolveRequestedScope(cmd, projectRoot)
+		scope := resolveRequestedScope(cmd, projectRoot, scopeKey(key))
 		branch := project.CurrentBranch(projectRoot)
 
-		if err := config.ValidateScope(key, scope, projectRoot); err != nil {
+		if err := config.ValidateScope(scopeKey(key), scope, projectRoot); err != nil {
 			fmt.Printf("Error: %v\n", err)
 			return
 		}
@@ -231,11 +239,13 @@ var unsetCmd = &cobra.Command{
 		key := args[0]
 
 		projectRoot, _ := project.FindProjectRoot()
-		scope := resolveRequestedScope(cmd, projectRoot)
+		scope := resolveRequestedScope(cmd, projectRoot, key)
 		branch := project.CurrentBranch(projectRoot)
 
-		if err := config.ValidateScope(key, scope, projectRoot); err != nil {
-			fmt.Printf("Error: %v\n", err)
+		// No scope class check: unset must be able to clean up a value
+		// that's in a file it doesn't belong in.
+		if projectRoot == "" && scope != config.ScopeGlobal {
+			fmt.Println("Error: not in a jcore project")
 			return
 		}
 
@@ -268,8 +278,10 @@ var editCmd = &cobra.Command{
 	Short: "Interactively browse and edit configuration settings",
 	Long: `Opens a full-screen editor listing every known jcore setting, its
 current effective value, and which scope (default, global, project, or
-local) that value actually comes from. Editing a setting prompts for which
-scope to save it to when more than one is applicable.`,
+local) that value actually comes from. An edit is saved where the value is
+already set, or else to the setting's default scope: the global config for
+personal settings, jcore.toml for project settings, and for shared settings
+jcore.toml inside a project and the global config outside one.`,
 	Run: func(cmd *cobra.Command, args []string) {
 		projectRoot, _ := project.FindProjectRoot()
 		branch := project.CurrentBranch(projectRoot)
@@ -281,25 +293,35 @@ scope to save it to when more than one is applicable.`,
 	},
 }
 
-// resolveRequestedScope determines the scope requested via -g/-p/-l flags.
-// With none given, it defaults to Project when run inside a project (this
-// command's long-standing behavior) or Global otherwise — matching the
-// legacy TypeScript CLI's default, rather than hard-failing with "not in a
-// jcore project" for a plain `config set` run outside one.
-func resolveRequestedScope(cmd *cobra.Command, projectRoot string) config.Scope {
+// resolveRequestedScope returns the scope a --global, --project or --local
+// flag asks for, or else key's default scope (see config.DefaultScope).
+func resolveRequestedScope(cmd *cobra.Command, projectRoot, key string) config.Scope {
 	isGlobal, _ := cmd.Flags().GetBool("global")
+	isProject, _ := cmd.Flags().GetBool("project")
 	isLocal, _ := cmd.Flags().GetBool("local")
 
 	switch {
 	case isGlobal:
 		return config.ScopeGlobal
+	case isProject:
+		return config.ScopeProject
 	case isLocal:
 		return config.ScopeLocal
-	case projectRoot == "":
-		return config.ScopeGlobal
 	default:
-		return config.ScopeProject
+		return config.DefaultScope(key, projectRoot != "")
 	}
+}
+
+// scopeKey returns the setting whose scope rules apply to setting key: the
+// project setting a `wpe` or `php` shortcut sets, or key itself.
+func scopeKey(key string) string {
+	switch strings.ToLower(key) {
+	case "wpe":
+		return "remoteHost"
+	case "php":
+		return "phpVersion"
+	}
+	return key
 }
 
 func init() {
