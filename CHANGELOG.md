@@ -1,5 +1,12 @@
 # Changelog
 
+### v4.11.0-beta.4 (2026-12-01)
+
+#### Features
+
+- tidy: add a command to delete files jcore no longer uses (041a4fe)
+- start: make sure git ignores the files jcore generates (b49402d)
+
 ### v4.11.0-beta.3 (2026-12-01)
 
 #### Features
