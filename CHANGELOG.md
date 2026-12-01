@@ -1,5 +1,12 @@
 # Changelog
 
+### v4.11.0-beta.1 (2026-12-01)
+
+#### Features
+
+- compose: keep WordPress core in a named volume (5c8d2e9)
+- start: create compose-mounted paths and abort on unwritable folders (8325f18)
+
 ### v4.10.1 (2026-12-01)
 
 #### Bug Fixes
