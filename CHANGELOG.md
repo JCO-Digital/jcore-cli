@@ -1,5 +1,11 @@
 # Changelog
 
+### v4.10.1 (2026-12-01)
+
+#### Bug Fixes
+
+- config: apply schema defaults at runtime (876acfb)
+
 ## v4.10.0 (2026-12-01)
 
 #### Features
