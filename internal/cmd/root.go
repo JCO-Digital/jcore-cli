@@ -27,6 +27,12 @@ It simplifies the process of setting up, running, and maintaining WordPress proj
 		projectRoot, _ := project.FindProjectRoot()
 		wpout.Begin(projectRoot, strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()))
 
+		// First: an older jcore shouldn't act on the project at all.
+		if err := checkCLIVersion(cmd, projectRoot); err != nil {
+			fmt.Fprintln(os.Stderr, "Error:", err)
+			os.Exit(1)
+		}
+
 		if err := refusePluginInstallComposer(cmd); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -44,6 +50,42 @@ It simplifies the process of setting up, running, and maintaining WordPress proj
 			fmt.Fprintln(os.Stderr, notice)
 		}
 	},
+}
+
+// checkCLIVersion refuses to run in a project that needs a newer jcore
+// (see project.CheckCLIVersion), unless overridden with --letmebreakthings.
+// It prints the check's warning, if any, and lets through the commands
+// that work regardless of the project: updating jcore itself, help,
+// version and shell completion.
+func checkCLIVersion(cmd *cobra.Command, projectRoot string) error {
+	if projectRoot == "" || isCLIVersionExempt(cmd) {
+		return nil
+	}
+	warning, err := project.CheckCLIVersion(projectRoot, config.AppVersion)
+	if warning != "" {
+		fmt.Fprintln(os.Stderr, warning)
+	}
+	if err == nil {
+		return nil
+	}
+	if letme, _ := cmd.Flags().GetBool("letmebreakthings"); letme {
+		fmt.Fprintf(os.Stderr, "Warning: %v. Running anyway, because of --letmebreakthings.\n", err)
+		return nil
+	}
+	return fmt.Errorf("%w, or pass --letmebreakthings to run anyway.", err)
+}
+
+// isCLIVersionExempt reports whether cmd runs regardless of the jcore
+// version the current project needs.
+func isCLIVersionExempt(cmd *cobra.Command) bool {
+	for c := cmd; c != nil; c = c.Parent() {
+		switch c.Name() {
+		case "completion", cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd, "help", "version":
+			return true
+		}
+	}
+	// "update" on its own only shows its subcommands.
+	return cmd.Name() == "update" || (cmd.Name() == "self" && cmd.Parent() != nil && cmd.Parent().Name() == "update")
 }
 
 // refusePluginInstallComposer refuses to run when pluginInstall is set to
@@ -114,7 +156,7 @@ func init() {
 	// No shorthand: -p is already "project" scope on `jcore config`, which
 	// every command inherits this persistent flag set alongside.
 	rootCmd.PersistentFlags().Int("loglevel", -1, "set a numeric log level directly (0=error .. 6=silly), overriding -v/-d/-q")
-	rootCmd.PersistentFlags().Bool("letmebreakthings", false, `override the refusal to run while pluginInstall is the deprecated "composer" value`)
+	rootCmd.PersistentFlags().Bool("letmebreakthings", false, `run anyway in a project that needs a newer jcore, or while pluginInstall is the deprecated "composer" value`)
 }
 
 // resolveLogLevelFromFlags returns the log level requested via -v/-d/-q/

@@ -12,10 +12,36 @@ Every command accepts:
 - `--loglevel <n>`: set the numeric log level directly (0=error, 1=warn,
   2=info (default), 3=http, 4=verbose, 5=debug, 6=silly), overriding
   `-v`/`-d`/`-q`.
+- `--letmebreakthings`: run anyway in a project that needs a newer jcore
+  (see below), or while `pluginInstall` is the deprecated `composer` value.
 
 With none of these passed, the effective level comes from the persisted
 `logLevel` setting (default `2`/info). A flag always wins over that
 setting for the current invocation only.
+
+### Required jcore version
+
+A project records the jcore versions it works with in `.jcore-version`, a
+small file jcore writes and you commit:
+
+```toml
+minVersion = "4.11.0"  # the oldest jcore that can run the project
+updatedBy = "4.12.0"   # the jcore that last updated the project files
+```
+
+jcore refuses to run in a project whose `minVersion` is newer than itself,
+and says how to update. Updating jcore itself (`update self`), `help`,
+`version` and shell completion always work, and `--letmebreakthings` runs
+anyway. A local build (its version comes from `git describe`) only gets a
+warning, since it may already be newer than its last tag. Versions before
+4.12 don't know the file, so they don't check it.
+
+`minVersion` is the oldest version that can handle the files jcore writes,
+built into jcore and raised when a change breaks older versions. It's set by
+`init`, `create` and `update project`, and by `tidy` (which deletes files
+older versions use), and only ever raised. `updatedBy` is set by `init`,
+`create` and a full `update project`. The file is only rewritten when one of
+them changes, and `start` never writes it.
 
 ### wp-cli warnings
 
@@ -421,6 +447,8 @@ Updates the current project files from the template.
 - Without targets, it also removes personal settings (e.g. `mode`,
   `logLevel`) from `jcore.toml`, where they're ignored. The file is only
   rewritten when there's something to remove.
+- It records the jcore versions the project works with in
+  `.jcore-version` (see [Required jcore version](#required-jcore-version)).
 
 ## `update self`
 
@@ -616,7 +644,8 @@ say) aren't touched either, since the project may still use them. While a
 customised `docker-compose.yml` is in use, nothing in `.config` is deleted.
 
 Older jcore versions still use these files, so only tidy a project once
-everyone on it runs jcore 4.11 or later. It lists the files and asks before
+everyone on it runs jcore 4.11 or later. Tidying raises the project's
+`minVersion` to match (see [Required jcore version](#required-jcore-version)). It lists the files and asks before
 deleting them; `--yes`/`-y` skips the question, and without a terminal it
 only lists them. The deletions are left for you to commit. Unlike `clean`,
 it never touches containers, volumes or the database.

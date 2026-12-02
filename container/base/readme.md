@@ -96,6 +96,7 @@ Custom PHP settings can be adjusted in `php.ini`. The default configuration is o
 ### File Structure
 - `wp-content/`: This directory is mapped to the container and contains your themes, plugins, and uploads.
 - `.config/`: Project-specific hooks for the containers (see below).
+- `.jcore-version`: The jcore versions the project works with, written by jcore. jcore refuses to run the project if it's older than `minVersion`: run `jcore update self`.
 - `.jcore/`: Internal storage for SSL certificates, SQL dumps and other generated files, including the container entrypoints and nginx config jcore writes to `.jcore/config` on every start.
 
 ### Customising the Containers

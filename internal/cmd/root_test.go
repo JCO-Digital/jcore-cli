@@ -6,7 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/JCO-Digital/jcore/internal/config"
 	"github.com/JCO-Digital/jcore/internal/logging"
+	"github.com/JCO-Digital/jcore/internal/project"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -226,5 +228,54 @@ func TestLoadConfigForProject_LayersAndScopes(t *testing.T) {
 	LoadConfigForProject("")
 	if got := viper.GetString("remoteHost"); got != "" {
 		t.Errorf("remoteHost outside a project = %q, want it ignored", got)
+	}
+}
+
+func TestIsCLIVersionExempt(t *testing.T) {
+	root := &cobra.Command{Use: "jcore"}
+	update := &cobra.Command{Use: "update"}
+	root.AddCommand(update)
+	self := &cobra.Command{Use: "self"}
+	project := &cobra.Command{Use: "project"}
+	update.AddCommand(self, project)
+	completion := &cobra.Command{Use: "completion"}
+	root.AddCommand(completion)
+	bash := &cobra.Command{Use: "bash"}
+	completion.AddCommand(bash)
+	start := &cobra.Command{Use: "start"}
+	version := &cobra.Command{Use: "version"}
+	complete := &cobra.Command{Use: cobra.ShellCompRequestCmd}
+	root.AddCommand(start, version, complete)
+
+	for cmd, want := range map[*cobra.Command]bool{
+		self: true, update: true, bash: true, version: true, complete: true,
+		// An older jcore would update the project to its older templates.
+		project: false,
+		start:   false,
+	} {
+		if got := isCLIVersionExempt(cmd); got != want {
+			t.Errorf("isCLIVersionExempt(%s) = %v, want %v", cmd.CommandPath(), got, want)
+		}
+	}
+}
+
+func TestCheckCLIVersion_LetMeBreakThings(t *testing.T) {
+	saved := config.AppVersion
+	t.Cleanup(func() { config.AppVersion = saved })
+	config.AppVersion = "v4.0.0"
+
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, project.CLIVersionFile), []byte("minVersion = \"4.11.0\"\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := fakeCmdWithLetMeBreakThings("start", nil)
+	if err := checkCLIVersion(cmd, dir); err == nil {
+		t.Fatal("expected an error for a project that needs a newer jcore")
+	}
+	if err := cmd.Flags().Set("letmebreakthings", "true"); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkCLIVersion(cmd, dir); err != nil {
+		t.Errorf("with --letmebreakthings: %v", err)
 	}
 }
