@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/JCO-Digital/jcore/internal/config"
 	"github.com/spf13/viper"
 )
 
@@ -91,7 +92,9 @@ func ObsoleteFiles(projectDir string) ([]ObsoleteFile, error) {
 }
 
 // RemoveObsoleteFiles deletes files (see ObsoleteFiles) from projectDir,
-// along with their stored checksums and any folders left empty.
+// along with their stored checksums and any folders left empty, and raises
+// the project's minimum jcore version (see RecordCLIVersion), since older
+// versions still use them.
 func RemoveObsoleteFiles(projectDir string, files []ObsoleteFile) error {
 	checksums, err := LoadChecksums(projectDir)
 	if err != nil {
@@ -104,7 +107,10 @@ func RemoveObsoleteFiles(projectDir string, files []ObsoleteFile) error {
 		delete(checksums, f.Path)
 		removeEmptyParents(projectDir, path.Dir(f.Path))
 	}
-	return SaveChecksums(projectDir, checksums)
+	if err := SaveChecksums(projectDir, checksums); err != nil {
+		return err
+	}
+	return RecordCLIVersion(projectDir, config.AppVersion, false)
 }
 
 // removeEmptyParents removes rel (a folder relative to projectDir) and its

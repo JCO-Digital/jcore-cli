@@ -98,6 +98,9 @@ func ScaffoldProject(targetDir string, template string) error {
 		})
 	}
 
+	if err := RecordCLIVersion(targetDir, config.AppVersion, true); err != nil {
+		return fmt.Errorf("failed to write %s: %w", CLIVersionFile, err)
+	}
 	return SaveChecksums(targetDir, checksums)
 }
 
@@ -235,6 +238,12 @@ func UpdateProject(projectDir string, only []string, force []string) error {
 	// Save updated checksums
 	if err := SaveChecksums(projectDir, checksums); err != nil {
 		return fmt.Errorf("failed to save checksums: %w", err)
+	}
+
+	// Updating only some files doesn't bring the whole project up to this
+	// version's templates, but still needs this version to run.
+	if err := RecordCLIVersion(projectDir, config.AppVersion, len(only) == 0); err != nil {
+		return fmt.Errorf("failed to write %s: %w", CLIVersionFile, err)
 	}
 
 	return nil
