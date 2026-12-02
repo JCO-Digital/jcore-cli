@@ -1,5 +1,11 @@
 # Changelog
 
+## v4.12.0 (2026-12-02)
+
+#### Features
+
+- project: refuse to run projects that need a newer jcore (47b5616)
+
 ### v4.11.1 (2026-12-01)
 
 #### Bug Fixes
