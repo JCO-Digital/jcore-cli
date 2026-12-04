@@ -9,12 +9,12 @@ From lowest to highest priority:
 | File | Scope | Purpose |
 | :--- | :---- | :------ |
 | (built in) | | Each setting's default, listed below. |
-| `defaults.toml` (project root) | project | The template's defaults, scaffolded into the project. Managed by `jcore update project`. |
+| (the template's defaults) | project | Built into jcore, for the template `jcore.toml` names. A project scaffolded by an older jcore uses its own `defaults.toml` instead, until `jcore tidy` removes it. |
 | `~/.config/jcore/config.toml` | global | Your own preferences and defaults for every project. |
 | `jcore.toml` (project root) | project | The project's settings, committed and shared with the team. |
 | `.localConfig.toml` (project root) | local | Your own overrides for one project, not committed. |
 
-Your global config outranks the template's `defaults.toml`, so a global value for a shared setting (say `wpDebugLog`) applies to every project that doesn't set it in `jcore.toml`.
+Your global config outranks the template's defaults, so a global value for a shared setting (say `wpDebugLog`) applies to every project that doesn't set it in `jcore.toml`.
 
 `jcore config list all` shows every file, and `jcore config list` shows the merged result with where each value comes from.
 
@@ -22,7 +22,7 @@ Your global config outranks the template's `defaults.toml`, so a global value fo
 
 Every setting has a scope class:
 
-- **project**: describes one project (domains, remote server, plugins…). Set in `jcore.toml`, the template's `defaults.toml` or `.localConfig.toml`, never in the global config, where it would leak into every project.
+- **project**: describes one project (domains, remote server, plugins…). Set in `jcore.toml` (or the template's defaults) or `.localConfig.toml`, never in the global config, where it would leak into every project.
 - **personal**: your own preference (log level, foreground or background mode…). Set in the global config or `.localConfig.toml`, never in the committed `jcore.toml`, where it would be imposed on the whole team.
 - **shared**: allowed anywhere. A global value is your default for every project, which a project can override.
 
@@ -35,6 +35,7 @@ A setting in a file it doesn't belong in is ignored, with a warning that says ho
 | Key                | Scope    | Type    | Default                                   | Description                                                                                           |
 | :----------------- | :------- | :------ | :---------------------------------------- | :---------------------------------------------------------------------------------------------------- |
 | `branch`           | project  | string  | `""`                                      | The git branch of the theme and plugins to track.                                                     |
+| `dbCharset`        | project  | string  | `"utf8mb4"`                               | Character set of a freshly created local `wp-config.php`.                                             |
 | `dbExclude`        | project  | array   | `[]`                                      | Tables to exclude from database imports/exports. Names may be given with or without the table prefix. |
 | `dbPrefix`         | project  | string  | `"wp_"`                                   | WordPress database table prefix.                                                                      |
 | `dbPullLegacy`     | project  | boolean | `false`                                   | Deprecated: use the legacy in-container script (`importdb`) for pulling database.                     |
@@ -66,6 +67,9 @@ A setting in a file it doesn't belong in is ignored, with a warning that says ho
 | `theme`            | project  | string  | (the template's)                          | The WordPress theme to activate.                                                                      |
 | `themePullLegacy`  | project  | boolean | `false`                                   | Deprecated: use the legacy in-container script (`importthemes`) for pulling themes.                   |
 | `verbose`          | personal | boolean | `false`                                   | Print more output.                                                                                    |
+| `wpAdminEmail`     | shared   | string  | `"developer@jco.fi"`                      | Admin email of a freshly installed local site.                                                        |
+| `wpAdminPassword`  | shared   | string  | `"wordpress"`                             | Admin password of a freshly installed local site.                                                     |
+| `wpAdminUser`      | shared   | string  | `"admin"`                                 | Admin user created when a fresh local site is installed.                                              |
 | `wpDbName`         | project  | string  | `"wordpress"`                             | Name of the local database.                                                                           |
 | `wpDbPassword`     | project  | string  | `"wordpress"`                             | Password of the local database.                                                                       |
 | `wpDbUser`         | project  | string  | `"wordpress"`                             | User of the local database.                                                                           |
@@ -75,6 +79,22 @@ A setting in a file it doesn't belong in is ignored, with a warning that says ho
 | `wpImage`          | shared   | string  | `"jcodigi/wordpress:latest"`              | Docker image to use for WordPress.                                                                    |
 | `wpVersion`        | shared   | string  | `"latest"`                                | WordPress version to install.                                                                         |
 | `xdebugPort`       | personal | number  | `9003`                                    | Port Xdebug connects back to the IDE on. Give projects you debug at the same time different ports.     |
+
+### Extra `.env` variables
+
+jcore writes `.env` from the settings on every start. Add variables of the
+project's own, for its scripts say, to the `[env]` table of `jcore.toml` (or
+`.localConfig.toml`, which wins). camelCase keys become SCREAMING_SNAKE_CASE:
+
+```toml
+[env]
+stagingDomain = "example.dev.bojaco.com" # STAGING_DOMAIN
+```
+
+They override every other `.env` value except the ones jcore computes
+itself (`REPLACE`, `COMPOSE_FILE`, `PHP_IDE_CONFIG`). A project scaffolded by
+an older jcore may still have an `env-values.toml`, which jcore reads below
+the settings until `jcore tidy` moves its values here.
 
 ### Xdebug with several projects
 
@@ -97,4 +117,4 @@ projectName = "my-project"
 wpImage = "jcodigi/wordpress:php8.1"
 ```
 
-When on the `develop` branch, `wpImage` will be overridden. Branch tables work in a project's own files (`defaults.toml`, `jcore.toml`, `.localConfig.toml`); in the global config they're ignored.
+When on the `develop` branch, `wpImage` will be overridden. Branch tables work in a project's own files (`jcore.toml`, `.localConfig.toml`, and a legacy `defaults.toml`); in the global config they're ignored.

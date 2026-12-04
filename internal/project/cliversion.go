@@ -21,12 +21,14 @@ const CLIVersionFile = ".jcore-version"
 // MinCLIVersion is the oldest jcore that can run the project files this
 // version scaffolds, updates or tidies away. Raise it whenever a change
 // makes those files unusable for older versions (4.11.0 stopped
-// scaffolding the .config entrypoints, which older versions mount).
+// scaffolding the .config entrypoints, which older versions mount;
+// 4.13.0-beta.1 stopped scaffolding defaults.toml and env-values.toml,
+// which older versions read).
 //
 // During a beta sprint, set it to the beta that brings the change (e.g.
 // "4.12.0-beta.2"): the final 4.12.0 satisfies that too, while a plain
 // "4.12.0" would lock out the betas.
-const MinCLIVersion = "4.11.0"
+const MinCLIVersion = "4.13.0-beta.1"
 
 // CLIVersions is the content of CLIVersionFile.
 type CLIVersions struct {
