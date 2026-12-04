@@ -24,6 +24,11 @@ type ObsoleteFile struct {
 // wordpress container to pull from production, replaced by `jcore pull`.
 const legacyScriptsDir = LegacyConfigRelDir + "/scripts/"
 
+// legacyChecksumGlob matches the checksum files very old jcore versions
+// kept in the project root (".md5sum.docker", ".md5sum.package" and so on),
+// replaced by the checksum file (constants.ChecksumFile).
+const legacyChecksumGlob = ".md5sum.*"
+
 // legacyPullSettings make `jcore pull` still run the legacy scripts.
 var legacyPullSettings = []string{"dbPullLegacy", "pluginPullLegacy", "themePullLegacy", "mediaPullLegacy"}
 
@@ -35,7 +40,9 @@ var legacyPullSettings = []string{"dbPullLegacy", "pluginPullLegacy", "themePull
 //   - the .config entrypoints, scripts and nginx config, now generated in
 //     .jcore/config (see WriteRuntimeConfig);
 //   - the legacy pull scripts in .config/scripts, replaced by `jcore pull`,
-//     unless a *PullLegacy setting still uses them.
+//     unless a *PullLegacy setting still uses them;
+//   - the .md5sum.* checksum files of very old jcore versions, which
+//     nothing reads any more.
 //
 // While a customised docker-compose.yml is in use, nothing in .config is
 // returned, since that file mounts .config itself. Files jcore merely
@@ -45,15 +52,26 @@ var legacyPullSettings = []string{"dbPullLegacy", "pluginPullLegacy", "themePull
 // Older jcore versions still use these files, so they should only be
 // deleted once everyone on the project runs a version that doesn't.
 func ObsoleteFiles(projectDir string) ([]ObsoleteFile, error) {
+	var files []ObsoleteFile
+	legacyChecksums, err := filepath.Glob(filepath.Join(projectDir, legacyChecksumGlob))
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range legacyChecksums {
+		if info, err := os.Stat(f); err == nil && info.Mode().IsRegular() {
+			files = append(files, ObsoleteFile{filepath.Base(f), "checksum file of a very old jcore"})
+		}
+	}
+
 	compose, err := ResolveComposeFiles(projectDir)
 	if err != nil {
 		return nil, err
 	}
 	if slices.Contains(compose.Files, LegacyComposeFile) {
-		return nil, nil
+		sortObsoleteFiles(files)
+		return files, nil
 	}
 
-	var files []ObsoleteFile
 	// It's also unused, but kept, when it has local changes and the project
 	// has the mounts setting or a compose.override.yml: those changes may
 	// still need moving.
@@ -87,8 +105,12 @@ func ObsoleteFiles(projectDir string) ([]ObsoleteFile, error) {
 		}
 	}
 
-	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
+	sortObsoleteFiles(files)
 	return files, nil
+}
+
+func sortObsoleteFiles(files []ObsoleteFile) {
+	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
 }
 
 // RemoveObsoleteFiles deletes files (see ObsoleteFiles) from projectDir,

@@ -21,7 +21,8 @@ that have no local changes, so nothing is lost:
   - the entrypoints, scripts and nginx config in .config, now generated
     in .jcore/config on every start;
   - the legacy pull scripts in .config/scripts, replaced by "jcore pull"
-    (kept while a *PullLegacy setting uses them).
+    (kept while a *PullLegacy setting uses them);
+  - the .md5sum.* checksum files of very old jcore versions.
 
 Files with local changes are never deleted: jcore keeps using them and
 warns about them on start. Older jcore versions still use these files, so
