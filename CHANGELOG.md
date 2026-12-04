@@ -1,5 +1,16 @@
 # Changelog
 
+### v4.13.0-beta.1 (2026-12-04)
+
+#### Features
+
+- config: build template defaults and env values into jcore (39ea5d2)
+- tidy: delete the .md5sum.* files of very old jcore versions (84d6729)
+
+#### Bug Fixes
+
+- tidy: drop the checksums of missing files (54c0fb1)
+
 ## v4.12.0 (2026-12-02)
 
 #### Features
