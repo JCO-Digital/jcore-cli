@@ -209,3 +209,43 @@ func readEnvVar(t *testing.T, dir, key string) string {
 	t.Fatalf("%s not found in .env:\n%s", key, raw)
 	return ""
 }
+
+// Without env-values.toml, .env gets jcore's built-in values; a legacy
+// env-values.toml overrides the defaults but not the configured settings,
+// and the [env] table of jcore.toml and .localConfig.toml adds variables of
+// its own.
+func TestGenerateEnvFile_BuiltinsLegacyAndEnvTable(t *testing.T) {
+	viper.Reset()
+	defer viper.Reset()
+	dir := t.TempDir()
+
+	if err := GenerateEnvFile(dir); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{
+		"WEBROOT": "/var/www/html", "WP_DB_HOST": "db:3306", "DB_CHARSET": "utf8mb4",
+		"WP_DB_NAME": "wordpress", "WP_ADMIN_USER": "admin", "WP_ADMIN_EMAIL": "developer@jco.fi",
+	} {
+		if got := readEnvVar(t, dir, name); got != want {
+			t.Errorf("built-in %s = %q, want %q", name, got, want)
+		}
+	}
+
+	writeProjectFile(t, dir, "env-values.toml", "wpDbName = \"legacy\"\nwpAdminUser = \"legacy\"\nstagingHost = \"legacy\"\n", false)
+	writeProjectFile(t, dir, "jcore.toml", "[env]\nstagingHost = \"project\"\nEXTRA = \"project\"\n", false)
+	writeProjectFile(t, dir, ".localConfig.toml", "[env]\nEXTRA = \"local\"\n", false)
+	viper.Set("wpAdminUser", "configured")
+	if err := GenerateEnvFile(dir); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{
+		"WP_DB_NAME":    "legacy",     // env-values.toml over the default
+		"WP_ADMIN_USER": "configured", // a configured setting over env-values.toml
+		"STAGING_HOST":  "project",    // [env] over env-values.toml
+		"EXTRA":         "local",      // .localConfig.toml's [env] over jcore.toml's
+	} {
+		if got := readEnvVar(t, dir, name); got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+}

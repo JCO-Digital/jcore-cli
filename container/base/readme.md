@@ -29,7 +29,7 @@ Ensure you have the following installed on your host machine:
    ```
 
 2. **Configure Environment**:
-   Create a `.env` file or modify `env-values.toml` to set your local domain and database credentials.
+   Set your local domain and any other settings in `jcore.toml` (see `jcore config`). jcore generates `.env` from them on every start.
 
 3. **Start the containers**:
    ```bash
@@ -57,13 +57,21 @@ each request to the right project by its domain.
 ## Configuration
 
 ### Environment Variables
-The environment is configured via `.env` (generated) and `env-values.toml`. Key variables include:
+jcore generates `.env` from the project's settings on every start, so don't edit it. Key variables include:
 
 - `LOCAL_DOMAIN`: The local development URL (e.g., `project.test`).
 - `WP_DB_NAME`, `WP_DB_USER`, `WP_DB_PASSWORD`: Database credentials (default: `wordpress`).
 - `WP_IMAGE`: The Docker image for the WordPress service.
 - `MULTISITE`: Set to `true` to enable WordPress Multisite (Subdomain install).
 - `WP_DEBUG`: Boolean to toggle WordPress debug mode.
+
+Add variables of your own (for your own scripts, say) to the `[env]` table of
+`jcore.toml`:
+
+```toml
+[env]
+stagingDomain = "example.dev.bojaco.com" # STAGING_DOMAIN in .env
+```
 
 ### Compose Files
 jcore generates the project's compose file, `compose.jcore.yml`, on every

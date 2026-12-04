@@ -85,6 +85,9 @@ func ScaffoldProject(targetDir string, template string) error {
 			}
 
 			destRelPath := strings.TrimSuffix(relPath, TemplateExt)
+			if templateOnly(destRelPath) {
+				return nil
+			}
 			destPath := filepath.Join(targetDir, destRelPath)
 
 			if err := copyOrRenderFile(container.TemplateAssets, path, destPath, data); err != nil {
@@ -156,6 +159,14 @@ func RenderThemeFiles(projectDir string) error {
 	}
 
 	return SaveChecksums(projectDir, checksums)
+}
+
+// templateOnly reports whether a template file (relative to the template's
+// root) stays in jcore rather than being scaffolded into projects: the
+// template's defaults.toml, which jcore reads from its built-in copy (see
+// config.DefaultsLayer).
+func templateOnly(relPath string) bool {
+	return filepath.ToSlash(relPath) == config.ProjectDefaultsFileName
 }
 
 // copyOrRenderFile copies srcPath to destPath. If srcPath ends in TemplateExt,
@@ -291,7 +302,7 @@ func DetectModifiedFiles(projectDir string) ([]string, error) {
 
 			relPath, _ := filepath.Rel(srcRoot, path)
 			destRelPath := strings.TrimSuffix(relPath, TemplateExt)
-			if destRelPath == "jcore.toml" || destRelPath == ".localConfig.toml" {
+			if destRelPath == "jcore.toml" || destRelPath == ".localConfig.toml" || templateOnly(destRelPath) {
 				return nil
 			}
 
@@ -340,7 +351,7 @@ func updateFromFS(srcFS fs.FS, srcRoot, destRoot string, checksums map[string]st
 		destRelPath := strings.TrimSuffix(relPath, TemplateExt)
 
 		// Skip some files that should never be overwritten during update
-		if destRelPath == "jcore.toml" || destRelPath == ".localConfig.toml" {
+		if destRelPath == "jcore.toml" || destRelPath == ".localConfig.toml" || templateOnly(destRelPath) {
 			return nil
 		}
 

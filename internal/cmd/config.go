@@ -104,20 +104,26 @@ func sourceLabel(key, projectRoot, branch string) string {
 	return label
 }
 
-// printProjectDefaults prints the project's own defaults.toml (the
-// per-template defaults file scaffolded into every project, distinct from
-// jcore.toml) — a resolution layer between Project and Global scope (see
-// config.Resolve) that isn't itself a Store `config set`/the TUI can write
-// to, so it's read-only here.
+// printProjectDefaults prints the project's template defaults (the
+// template's built-in defaults, or the project's own defaults.toml while it
+// has one, see config.DefaultsLayer) — a resolution layer between Global
+// scope and the schema defaults (see config.Resolve) that isn't itself a
+// Store `config set`/the TUI can write to, so it's read-only here.
 func printProjectDefaults(projectRoot, branch string) {
 	fmt.Println()
-	fmt.Println(styleHeading.Render("Project defaults (defaults.toml) settings:"))
 	if projectRoot == "" {
+		fmt.Println(styleHeading.Render("Template defaults:"))
 		fmt.Println(styleDim.Render("  (not in a project)"))
 		return
 	}
 
-	settings := config.ProjectDefaultsFile(projectRoot, branch)
+	settings, source := config.ProjectDefaultsFile(projectRoot, branch)
+	if source == "" {
+		fmt.Println(styleHeading.Render("Template defaults:"))
+		fmt.Println(styleDim.Render("  (none: jcore.toml names no template)"))
+		return
+	}
+	fmt.Println(styleHeading.Render("Template defaults (from " + source + "):"))
 	if len(settings) == 0 {
 		fmt.Println(styleDim.Render("  (none)"))
 		return
