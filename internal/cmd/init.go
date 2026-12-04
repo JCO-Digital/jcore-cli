@@ -103,8 +103,8 @@ project name, template, and (if the template offers more than one) branch.`,
 		fmt.Printf("Initializing JCore project: %s in %s (Template: %s)\n", name, targetDir, template)
 
 		// Merge the template's own defaults (e.g. theme) so the initial scaffold
-		// renders with the right values; on later runs jcore.toml/defaults.toml
-		// on disk take over via the normal config loading in root.go.
+		// renders with the right values; on later runs the config loading in
+		// root.go finds them through the template jcore.toml names.
 		if defaults, err := container.TemplateAssets.Open(filepath.Join("templates", template, "defaults.toml")); err == nil {
 			viper.SetConfigType("toml")
 			_ = viper.MergeConfig(defaults)
@@ -183,6 +183,9 @@ project name, template, and (if the template offers more than one) branch.`,
 		}
 		_ = store.Set("projectName", name)
 		_ = store.Set("branch", branch)
+		// The template's defaults apply through it (see
+		// config.DefaultsLayer), rather than through a copied defaults.toml.
+		_ = store.Set("template", template)
 		if _, ok := store.Get("localDomain"); !ok {
 			localDomain := project.Slugify(name) + ".localhost"
 			_ = store.Set("localDomain", localDomain)
@@ -196,7 +199,7 @@ project name, template, and (if the template offers more than one) branch.`,
 			// project's own git repo" regardless of how it actually got
 			// installed (a real git submodule, or — like these and
 			// Lohko — a downloaded release zip); merge rather than
-			// overwrite so the template's own defaults.toml pluginGit
+			// overwrite so the template's own default pluginGit
 			// entries (e.g. "lohko") survive alongside these.
 			_ = store.Set("pluginGit", project.MergeUnique(viper.GetStringSlice("pluginGit"), installedPlugins))
 		}

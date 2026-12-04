@@ -235,12 +235,51 @@ func TestScaffoldProject_ChosenTemplateWins(t *testing.T) {
 	if got := viper.GetString("template"); got != "blank" {
 		t.Errorf("template = %q, want blank", got)
 	}
-	content, err := os.ReadFile(filepath.Join(dir, "defaults.toml"))
+	content, err := os.ReadFile(filepath.Join(dir, "readme.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(content), `template = "blank"`) {
-		t.Errorf("defaults.toml is not the blank template's:\n%s", content)
+	if !strings.Contains(string(content), "`blank` template") {
+		t.Errorf("readme.md is not the blank template's:\n%s", content)
+	}
+	// The template's defaults and the .env values stay built in.
+	for _, f := range []string{"defaults.toml", "env-values.toml"} {
+		if fileExists(dir, f) {
+			t.Errorf("%s was scaffolded", f)
+		}
+	}
+	checksums, _ := LoadChecksums(dir)
+	if _, ok := checksums["defaults.toml"]; ok {
+		t.Error("defaults.toml has a checksum")
+	}
+}
+
+// `jcore update project` neither recreates a removed defaults.toml or
+// env-values.toml nor updates a project's own copies, which tidy removes.
+func TestUpdateProject_LeavesDefaultsAlone(t *testing.T) {
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+	viper.Set("projectName", "test-project")
+	viper.Set("template", "jcore3")
+	dir := t.TempDir()
+	if err := ScaffoldProject(dir, "jcore3"); err != nil {
+		t.Fatal(err)
+	}
+	if err := UpdateProject(dir, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"defaults.toml", "env-values.toml"} {
+		if fileExists(dir, f) {
+			t.Errorf("%s was recreated", f)
+		}
+	}
+
+	writeProjectFile(t, dir, "defaults.toml", "template = \"jcore3\"\n", true)
+	if err := UpdateProject(dir, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if content, _ := os.ReadFile(filepath.Join(dir, "defaults.toml")); string(content) != "template = \"jcore3\"\n" {
+		t.Errorf("the project's own defaults.toml was updated:\n%s", content)
 	}
 }
 

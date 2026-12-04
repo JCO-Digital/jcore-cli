@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/AlecAivazis/survey/v2"
+	"github.com/JCO-Digital/jcore/internal/config"
 	"github.com/JCO-Digital/jcore/internal/docker"
 	"github.com/JCO-Digital/jcore/internal/project"
 	"github.com/spf13/cobra"
@@ -22,12 +23,18 @@ that have no local changes, so nothing is lost:
     in .jcore/config on every start;
   - the legacy pull scripts in .config/scripts, replaced by "jcore pull"
     (kept while a *PullLegacy setting uses them);
-  - the .md5sum.* checksum files of very old jcore versions.
+  - the .md5sum.* checksum files of very old jcore versions;
+  - defaults.toml and env-values.toml, now built into jcore. jcore.toml
+    names the template, whose built-in defaults jcore then uses, and the
+    values the project changed in these files move to jcore.toml, extra
+    .env variables to its [env] table. A moved value outranks your global
+    config, as everything in jcore.toml does.
 
-Files with local changes are never deleted: jcore keeps using them and
+Other files with local changes are never deleted: jcore keeps using them and
 warns about them on start. Older jcore versions still use these files, so
-only tidy a project once everyone on it runs jcore 4.11 or later. The
-deletions are left for you to commit.
+tidying makes the project require the jcore version you run it with: only
+tidy a project once everyone on it has updated. The changes are left for
+you to commit.
 
 The stored checksums of files that are missing are removed too, even
 when no files are deleted.
@@ -68,11 +75,22 @@ database.`,
 // deleteObsoleteFiles lists files, asks before deleting them unless yes is
 // set, and deletes them.
 func deleteObsoleteFiles(projectDir string, files []project.ObsoleteFile, yes bool) {
-	fmt.Println("These files have no local changes and are no longer used by jcore:")
+	fmt.Println("jcore no longer uses these files, and deleting them loses nothing:")
 	for _, f := range files {
 		fmt.Printf("  %s  (%s)\n", f.Path, f.Reason)
 	}
-	fmt.Println("Older jcore versions still use them: only delete them once everyone on the project runs jcore 4.11 or later.")
+	moves, err := project.ConfigMoves(projectDir, files)
+	if err != nil {
+		fmt.Printf("Error: %v\n", err)
+		return
+	}
+	if len(moves) > 0 {
+		fmt.Println("These values move to jcore.toml first, so the project's settings stay the same:")
+		for _, m := range moves {
+			fmt.Printf("  %s  (from %s)\n", m, m.From)
+		}
+	}
+	fmt.Printf("Older jcore versions still use them: deleting them makes the project require jcore %s or later, so only do it once everyone on the project has updated.\n", config.AppVersion)
 
 	if !yes {
 		if !docker.StdioIsTerminal() {

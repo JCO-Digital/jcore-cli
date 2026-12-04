@@ -215,7 +215,7 @@ func initConfig() {
 }
 
 // LoadConfigForProject merges every config layer (the schema defaults, the
-// project's own defaults.toml, global, jcore.toml, local) for
+// template defaults, global, jcore.toml, local) for
 // projectRoot into the global viper singleton, branch-adjusted for
 // projectRoot's currently checked-out git branch. It's exactly what
 // initConfig does using the CWD-derived project root at startup, exposed
@@ -232,13 +232,20 @@ func LoadConfigForProject(projectRoot string) {
 		viper.SetDefault(key, value)
 	}
 
-	// 2. The project's defaults.toml (the per-template defaults scaffolded
-	// into every project, distinct from jcore.toml), below the global
-	// config so a developer's own defaults for shared settings win over
-	// the template's.
+	// 2. The template defaults, below the global config so a developer's
+	// own defaults for shared settings win over the template's: the
+	// project's own defaults.toml while it has one (older jcore versions
+	// scaffolded it), otherwise the built-in defaults of the template
+	// jcore.toml names (see config.DefaultsLayer).
 	if projectRoot != "" {
-		projectDefaults := filepath.Join(projectRoot, "defaults.toml")
-		mergeConfigLayer(projectDefaults, config.ScopeProject, branch, "Loaded project defaults from "+projectDefaults)
+		if config.HasProjectDefaultsFile(projectRoot) {
+			projectDefaults := filepath.Join(projectRoot, config.ProjectDefaultsFileName)
+			mergeConfigLayer(projectDefaults, config.ScopeProject, branch, "Loaded project defaults from "+projectDefaults)
+		} else if defaults, source := config.DefaultsLayer(projectRoot, branch); len(defaults) > 0 {
+			if err := viper.MergeConfigMap(defaults); err == nil {
+				logging.Verbose("Loaded the defaults of " + source)
+			}
+		}
 	}
 
 	// 3. Global config.

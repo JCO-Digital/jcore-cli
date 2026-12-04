@@ -222,6 +222,21 @@ func TestLoadConfigForProject_LayersAndScopes(t *testing.T) {
 		}
 	}
 
+	// Without defaults.toml, the defaults of the template jcore.toml names
+	// take its place.
+	viper.Reset()
+	if err := os.Remove(filepath.Join(root, "defaults.toml")); err != nil {
+		t.Fatal(err)
+	}
+	write(filepath.Join(root, "jcore.toml"), "template = \"jcore3\"\n")
+	LoadConfigForProject(root)
+	if got := viper.GetString("theme"); got != "jcore-ilme" {
+		t.Errorf("theme without defaults.toml = %q, want the jcore3 template's jcore-ilme", got)
+	}
+	if got := viper.GetString("wpImage"); got != "from-global" {
+		t.Errorf("wpImage without defaults.toml = %q, want the global from-global", got)
+	}
+
 	// Outside the project, the project setting in the global config is
 	// still ignored.
 	viper.Reset()

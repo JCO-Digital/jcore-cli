@@ -1,6 +1,7 @@
 package project
 
 import (
+	"fmt"
 	"os"
 	"path"
 	"path/filepath"
@@ -42,7 +43,10 @@ var legacyPullSettings = []string{"dbPullLegacy", "pluginPullLegacy", "themePull
 //   - the legacy pull scripts in .config/scripts, replaced by `jcore pull`,
 //     unless a *PullLegacy setting still uses them;
 //   - the .md5sum.* checksum files of very old jcore versions, which
-//     nothing reads any more.
+//     nothing reads any more;
+//   - defaults.toml and env-values.toml, now built into jcore. Values the
+//     project changed in them move to jcore.toml (see ConfigMoves), so
+//     these go even with local changes.
 //
 // While a customised docker-compose.yml is in use, nothing in .config is
 // returned, since that file mounts .config itself. Files jcore merely
@@ -61,6 +65,13 @@ func ObsoleteFiles(projectDir string) ([]ObsoleteFile, error) {
 		if info, err := os.Stat(f); err == nil && info.Mode().IsRegular() {
 			files = append(files, ObsoleteFile{filepath.Base(f), "checksum file of a very old jcore"})
 		}
+	}
+
+	if config.HasProjectDefaultsFile(projectDir) {
+		files = append(files, ObsoleteFile{config.ProjectDefaultsFileName, "built into jcore; jcore.toml names the template"})
+	}
+	if fileExists(projectDir, LegacyEnvValuesFile) {
+		files = append(files, ObsoleteFile{LegacyEnvValuesFile, "built into jcore"})
 	}
 
 	compose, err := ResolveComposeFiles(projectDir)
@@ -117,7 +128,16 @@ func sortObsoleteFiles(files []ObsoleteFile) {
 // along with any folders left empty and the stored checksums of every file
 // that's now missing (see PruneChecksums), and raises the project's minimum
 // jcore version (see RecordCLIVersion), since older versions still use them.
+// First it writes the values the files' removal moves (see ConfigMoves) to
+// jcore.toml.
 func RemoveObsoleteFiles(projectDir string, files []ObsoleteFile) error {
+	moves, err := ConfigMoves(projectDir, files)
+	if err != nil {
+		return err
+	}
+	if err := applyConfigMoves(projectDir, moves); err != nil {
+		return fmt.Errorf("updating jcore.toml: %w", err)
+	}
 	for _, f := range files {
 		if err := os.Remove(filepath.Join(projectDir, filepath.FromSlash(f.Path))); err != nil && !os.IsNotExist(err) {
 			return err
