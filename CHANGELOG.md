@@ -1,5 +1,11 @@
 # Changelog
 
+### v4.13.0-beta.2 (2026-12-04)
+
+#### Bug Fixes
+
+- project: require jcore 4.13.0-beta.1 for projects without defaults.toml (a52a73c)
+
 ### v4.13.0-beta.1 (2026-12-04)
 
 #### Features
