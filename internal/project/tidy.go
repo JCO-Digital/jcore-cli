@@ -92,25 +92,43 @@ func ObsoleteFiles(projectDir string) ([]ObsoleteFile, error) {
 }
 
 // RemoveObsoleteFiles deletes files (see ObsoleteFiles) from projectDir,
-// along with their stored checksums and any folders left empty, and raises
-// the project's minimum jcore version (see RecordCLIVersion), since older
-// versions still use them.
+// along with any folders left empty and the stored checksums of every file
+// that's now missing (see PruneChecksums), and raises the project's minimum
+// jcore version (see RecordCLIVersion), since older versions still use them.
 func RemoveObsoleteFiles(projectDir string, files []ObsoleteFile) error {
-	checksums, err := LoadChecksums(projectDir)
-	if err != nil {
-		return err
-	}
 	for _, f := range files {
 		if err := os.Remove(filepath.Join(projectDir, filepath.FromSlash(f.Path))); err != nil && !os.IsNotExist(err) {
 			return err
 		}
-		delete(checksums, f.Path)
 		removeEmptyParents(projectDir, path.Dir(f.Path))
 	}
-	if err := SaveChecksums(projectDir, checksums); err != nil {
+	if _, err := PruneChecksums(projectDir); err != nil {
 		return err
 	}
 	return RecordCLIVersion(projectDir, config.AppVersion, false)
+}
+
+// PruneChecksums removes the stored checksums of files that no longer exist
+// in projectDir and returns their paths, sorted. They're of no use: "jcore
+// update" recreates missing files whatever their checksum says. The
+// checksum file is only rewritten when something was removed.
+func PruneChecksums(projectDir string) ([]string, error) {
+	checksums, err := LoadChecksums(projectDir)
+	if err != nil {
+		return nil, err
+	}
+	var removed []string
+	for rel := range checksums {
+		if _, err := os.Stat(filepath.Join(projectDir, filepath.FromSlash(rel))); os.IsNotExist(err) {
+			delete(checksums, rel)
+			removed = append(removed, rel)
+		}
+	}
+	if len(removed) == 0 {
+		return nil, nil
+	}
+	sort.Strings(removed)
+	return removed, SaveChecksums(projectDir, checksums)
 }
 
 // removeEmptyParents removes rel (a folder relative to projectDir) and its

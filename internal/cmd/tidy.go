@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/AlecAivazis/survey/v2"
 	"github.com/JCO-Digital/jcore/internal/docker"
@@ -27,6 +28,9 @@ warns about them on start. Older jcore versions still use these files, so
 only tidy a project once everyone on it runs jcore 4.11 or later. The
 deletions are left for you to commit.
 
+The stored checksums of files that are missing are removed too, even
+when no files are deleted.
+
 Unlike "jcore clean", this never touches containers, volumes or the
 database.`,
 	Args: cobra.NoArgs,
@@ -36,41 +40,57 @@ database.`,
 			return
 		}
 
+		// Missing files' checksums go whether or not any files get deleted.
+		pruned, err := project.PruneChecksums(projectDir)
+		if err != nil {
+			fmt.Printf("Error: %v\n", err)
+			return
+		}
+		if len(pruned) > 0 {
+			fmt.Printf("Removed the stored checksums of %d missing files: %s\n", len(pruned), strings.Join(pruned, ", "))
+		}
+
 		files, err := project.ObsoleteFiles(projectDir)
 		if err != nil {
 			fmt.Printf("Error: %v\n", err)
 			return
 		}
 		if len(files) == 0 {
-			fmt.Println("Nothing to tidy: the project has no files jcore no longer uses.")
+			fmt.Println("No files to delete: the project has no files jcore no longer uses.")
 			return
 		}
-
-		fmt.Println("These files have no local changes and are no longer used by jcore:")
-		for _, f := range files {
-			fmt.Printf("  %s  (%s)\n", f.Path, f.Reason)
-		}
-		fmt.Println("Older jcore versions still use them: only delete them once everyone on the project runs jcore 4.11 or later.")
-
-		if yes, _ := cmd.Flags().GetBool("yes"); !yes {
-			if !docker.StdioIsTerminal() {
-				fmt.Println("Run `jcore tidy --yes` to delete them.")
-				return
-			}
-			confirmed := false
-			prompt := &survey.Confirm{Message: fmt.Sprintf("Delete these %d files?", len(files)), Default: false}
-			if err := survey.AskOne(prompt, &confirmed); err != nil || !confirmed {
-				fmt.Println("Nothing deleted.")
-				return
-			}
-		}
-
-		if err := project.RemoveObsoleteFiles(projectDir, files); err != nil {
-			fmt.Printf("Error: %v\n", err)
-			return
-		}
-		fmt.Printf("Deleted %d files. Commit the change, so the rest of the team gets it too.\n", len(files))
+		yes, _ := cmd.Flags().GetBool("yes")
+		deleteObsoleteFiles(projectDir, files, yes)
 	},
+}
+
+// deleteObsoleteFiles lists files, asks before deleting them unless yes is
+// set, and deletes them.
+func deleteObsoleteFiles(projectDir string, files []project.ObsoleteFile, yes bool) {
+	fmt.Println("These files have no local changes and are no longer used by jcore:")
+	for _, f := range files {
+		fmt.Printf("  %s  (%s)\n", f.Path, f.Reason)
+	}
+	fmt.Println("Older jcore versions still use them: only delete them once everyone on the project runs jcore 4.11 or later.")
+
+	if !yes {
+		if !docker.StdioIsTerminal() {
+			fmt.Println("Run `jcore tidy --yes` to delete them.")
+			return
+		}
+		confirmed := false
+		prompt := &survey.Confirm{Message: fmt.Sprintf("Delete these %d files?", len(files)), Default: false}
+		if err := survey.AskOne(prompt, &confirmed); err != nil || !confirmed {
+			fmt.Println("No files deleted.")
+			return
+		}
+	}
+
+	if err := project.RemoveObsoleteFiles(projectDir, files); err != nil {
+		fmt.Printf("Error: %v\n", err)
+		return
+	}
+	fmt.Printf("Deleted %d files. Commit the change, so the rest of the team gets it too.\n", len(files))
 }
 
 func init() {
