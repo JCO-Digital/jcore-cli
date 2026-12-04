@@ -270,7 +270,7 @@ func runtimeConfigNotices(rc RuntimeConfig, compose ComposeSetup) []string {
 		notices = append(notices, fmt.Sprintf("Warning: %s has local changes, so jcore still uses it instead of its built-in copy, and it no longer gets updates. Move the project-specific parts into %s, then delete it.%s", f, hook, hint))
 	}
 	if len(rc.Unused) > 0 && !slices.Contains(compose.Files, LegacyComposeFile) {
-		notices = append(notices, fmt.Sprintf("These files are no longer used: jcore generates them in %s on every start. They have no local changes, so once everyone on the project runs jcore 4.11 or later, delete them with `jcore tidy`:\n  %s", RuntimeConfigRelDir, strings.Join(rc.Unused, "\n  ")))
+		notices = append(notices, fmt.Sprintf("These files are no longer used: jcore generates them in %s on every start. They have no local changes, so once everyone on the project runs jcore %s or later, delete them with `jcore tidy`:\n  %s", RuntimeConfigRelDir, MinCLIVersion, strings.Join(rc.Unused, "\n  ")))
 	}
 	return notices
 }

@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/AlecAivazis/survey/v2"
-	"github.com/JCO-Digital/jcore/internal/config"
 	"github.com/JCO-Digital/jcore/internal/docker"
 	"github.com/JCO-Digital/jcore/internal/project"
 	"github.com/spf13/cobra"
@@ -32,9 +31,9 @@ that have no local changes, so nothing is lost:
 
 Other files with local changes are never deleted: jcore keeps using them and
 warns about them on start. Older jcore versions still use these files, so
-tidying makes the project require the jcore version you run it with: only
-tidy a project once everyone on it has updated. The changes are left for
-you to commit.
+tidying raises the jcore version the project requires (its minVersion in
+.jcore-version): only tidy a project once everyone on it has updated. The
+changes are left for you to commit.
 
 The stored checksums of files that are missing are removed too, even
 when no files are deleted.
@@ -90,7 +89,7 @@ func deleteObsoleteFiles(projectDir string, files []project.ObsoleteFile, yes bo
 			fmt.Printf("  %s  (from %s)\n", m, m.From)
 		}
 	}
-	fmt.Printf("Older jcore versions still use them: deleting them makes the project require jcore %s or later, so only do it once everyone on the project has updated.\n", config.AppVersion)
+	fmt.Printf("Older jcore versions still use them: deleting them makes the project require jcore %s or later, so only do it once everyone on the project has updated.\n", project.MinCLIVersion)
 
 	if !yes {
 		if !docker.StdioIsTerminal() {

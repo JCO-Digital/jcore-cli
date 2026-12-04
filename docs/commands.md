@@ -25,7 +25,7 @@ A project records the jcore versions it works with in `.jcore-version`, a
 small file jcore writes and you commit:
 
 ```toml
-minVersion = "4.11.0"  # the oldest jcore that can run the project
+minVersion = "4.13.0-beta.1"  # the oldest jcore that can run the project
 updatedBy = "4.12.0"   # the jcore that last updated the project files
 ```
 
@@ -80,7 +80,7 @@ the `[name]` argument or `--template`/`--branch`:
   `/releases/latest/download/<name>.zip` URL, which needs no version to
   keep in sync) — into `wp-content/plugins/<name>`, and adds each to
   `pluginGit` in `jcore.toml` (merged with, not replacing, whatever the
-  template's own `defaults.toml` already lists there, e.g. `lohko`) so
+  template's own defaults already list there, e.g. `lohko`) so
   `jcore pull plugins`' remote sync doesn't delete them. If the template's
   catalog entry also sets `lohko = true` (e.g. `jcore3`), this same step
   downloads and installs the Lohko plugin into
@@ -510,9 +510,9 @@ the rule below.
   scope's file (branch-adjusted), with `@<branch>` annotated on any value
   that specifically comes from that file's own branch table rather than
   its top level, and a note on any value that's ignored because it
-  doesn't belong in that file. `defaults` shows the project's own `defaults.toml` (the
-  per-template file scaffolded into every project, distinct from
-  `jcore.toml`) — a real resolution layer below Global scope
+  doesn't belong in that file. `defaults` shows the template's defaults (built into
+  jcore for the template `jcore.toml` names, or a legacy project's own
+  `defaults.toml`) — a real resolution layer below Global scope
   that isn't itself writable via `config set`/the TUI, so this is the only
   way to see it directly; outside a project it just says so. `all` shows
   every one of the above (`defaults` only inside a project) one after
@@ -629,14 +629,26 @@ with its site, Adminer and mail URLs.
 
 ## `tidy [--yes]`
 
-Deletes the project files jcore has replaced and no longer uses, when they
-have no local changes (they match their stored checksum), so nothing is lost:
+Deletes the project files jcore has replaced and no longer uses, so nothing
+is lost:
 
 - `docker-compose.yml`, replaced by the generated `compose.jcore.yml`;
 - the entrypoints, scripts and nginx config in `.config`, now generated in
   `.jcore/config` on every start;
 - the legacy pull scripts in `.config/scripts`, replaced by `jcore pull`
-  (kept while a `*PullLegacy` setting uses them).
+  (kept while a `*PullLegacy` setting uses them);
+- the `.md5sum.*` checksum files of very old jcore versions;
+- `defaults.toml` and `env-values.toml`, now built into jcore. First, tidy
+  names the template in `jcore.toml` and moves every value that would
+  otherwise change there: `defaults.toml` values that differ from the
+  template's built-in defaults, and changed `env-values.toml` values, as
+  settings or in the `[env]` table. It adds the lines to `jcore.toml` as
+  it is, keeping its order and comments. A moved value outranks your global
+  config, as everything in `jcore.toml` does.
+
+The other files are only deleted when they have no local changes (they
+match their stored checksum). It also removes the stored checksums of
+files that are missing, even when it deletes nothing.
 
 Files with local changes are never deleted: jcore keeps using them and warns
 about them on start. Files jcore merely stopped scaffolding (a build script,
@@ -644,7 +656,7 @@ say) aren't touched either, since the project may still use them. While a
 customised `docker-compose.yml` is in use, nothing in `.config` is deleted.
 
 Older jcore versions still use these files, so only tidy a project once
-everyone on it runs jcore 4.11 or later. Tidying raises the project's
+everyone on it runs jcore 4.13.0-beta.1 or later. Tidying raises the project's
 `minVersion` to match (see [Required jcore version](#required-jcore-version)). It lists the files and asks before
 deleting them; `--yes`/`-y` skips the question, and without a terminal it
 only lists them. The deletions are left for you to commit. Unlike `clean`,
