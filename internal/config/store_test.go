@@ -421,7 +421,10 @@ knockdTimeout = 5
 		t.Fatal(err)
 	}
 
-	settings := ProjectDefaultsFile(root, "")
+	settings, source := ProjectDefaultsFile(root, "")
+	if source != "defaults.toml" {
+		t.Fatalf("ProjectDefaultsFile() source = %q, want defaults.toml", source)
+	}
 	if got, ok := settings["knockdTimeout"].(int); !ok || got != 2 {
 		t.Fatalf("ProjectDefaultsFile()[knockdTimeout] = %#v, want int 2", settings["knockdTimeout"])
 	}
@@ -434,12 +437,12 @@ knockdTimeout = 5
 		t.Fatalf("ProjectDefaultsFile()[pluginGit] = %#v, want [lohko]", settings["pluginGit"])
 	}
 
-	staging := ProjectDefaultsFile(root, "staging")
+	staging, _ := ProjectDefaultsFile(root, "staging")
 	if got, ok := staging["knockdTimeout"].(int); !ok || got != 5 {
 		t.Fatalf(`ProjectDefaultsFile(root, "staging")[knockdTimeout] = %#v, want int 5 (branch override)`, staging["knockdTimeout"])
 	}
 
-	if got := ProjectDefaultsFile(t.TempDir(), ""); len(got) != 0 {
+	if got, _ := ProjectDefaultsFile(t.TempDir(), ""); len(got) != 0 {
 		t.Fatalf("ProjectDefaultsFile() for a project with no defaults.toml = %#v, want empty", got)
 	}
 }
@@ -858,5 +861,42 @@ func TestValidateAndDefaultScope(t *testing.T) {
 		if got := DefaultScope(c.key, c.inProject); got != c.want {
 			t.Errorf("DefaultScope(%s, %v) = %v, want %v", c.key, c.inProject, got, c.want)
 		}
+	}
+}
+
+// Without its own defaults.toml, a project that names its template gets
+// that template's built-in defaults, below the global config; one that
+// names none gets only the schema defaults.
+func TestDefaultsLayer_BuiltinTemplate(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+
+	if got, source := DefaultsLayer(root, ""); len(got) != 0 || source != "" {
+		t.Fatalf("DefaultsLayer() naming no template = %v, %q, want nothing", got, source)
+	}
+
+	project, _ := OpenStore(ScopeProject, root, "")
+	_ = project.Set("template", "jcore3")
+	if err := project.Save(); err != nil {
+		t.Fatal(err)
+	}
+	values, source := DefaultsLayer(root, "")
+	if source != "the jcore3 template" || values["theme"] != "jcore-ilme" {
+		t.Fatalf("DefaultsLayer() = %v, %q, want the jcore3 template's", values, source)
+	}
+	res, err := Resolve("pluginGit", root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slice, ok := res.Value.([]string); !res.IsDefault || !ok || len(slice) != 1 || slice[0] != "lohko" {
+		t.Fatalf("Resolve(pluginGit) = %+v, want the jcore3 default [lohko]", res)
+	}
+
+	// The project's own defaults.toml still wins while it exists.
+	if err := os.WriteFile(filepath.Join(root, "defaults.toml"), []byte("theme = \"own\"\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if values, source := DefaultsLayer(root, ""); source != "defaults.toml" || values["theme"] != "own" || values["pluginGit"] != nil {
+		t.Fatalf("DefaultsLayer() with defaults.toml = %v, %q, want only the file's", values, source)
 	}
 }

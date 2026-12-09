@@ -13,7 +13,7 @@ This document describes how the JCore CLI and the WordPress Container currently 
 
 2.  **Configuration Bridge (`jcore start` / `createEnv`)**:
     - The CLI maintains a `jcoreSettingsData` object (from `jcore.toml`, etc.).
-    - The container provides `env-values.toml`.
+    - The CLI adds its built-in values (container paths, database host) and the `[env]` table of `jcore.toml`.
     - The CLI merges these and generates a `.env` file.
     - CamelCase keys (e.g., `remoteDomain`) are converted to SNAKE_CASE (e.g., `REMOTE_DOMAIN`).
     - Docker Compose reads this `.env` file to configure the containers (WordPress, Nginx, etc.).

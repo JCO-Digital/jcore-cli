@@ -86,6 +86,20 @@ func (s *Store) getWithSource(key string) (value any, fromBranchOverride bool, o
 	return normalizeValue(v), false, true
 }
 
+// TopLevel returns key's value in this file's top-level settings, ignoring
+// every branch override table.
+func (s *Store) TopLevel(key string) (any, bool) {
+	v, ok := s.data[CanonicalKey(key)]
+	return normalizeValue(v), ok
+}
+
+// InBranch returns key's value in this file's "branch-<branch>" override
+// table, if it sets one.
+func (s *Store) InBranch(branch, key string) (any, bool) {
+	v, ok := s.branches[branch][CanonicalKey(key)]
+	return normalizeValue(v), ok
+}
+
 // SourceIsBranchOverride reports whether key's effective value in this
 // scope's file comes from the active branch's override table rather than
 // its top-level settings.
@@ -216,6 +230,16 @@ func (s *Store) Save() error {
 		return err
 	}
 
+	encoded, err := s.Encode()
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(s.path, encoded, 0644)
+}
+
+// Encode returns the TOML Save writes: the top-level settings plus every
+// branch override table.
+func (s *Store) Encode() ([]byte, error) {
 	out := make(map[string]any, len(s.data)+len(s.branches))
 	for k, v := range s.data {
 		out[k] = v
@@ -223,12 +247,7 @@ func (s *Store) Save() error {
 	for name, table := range s.branches {
 		out["branch-"+name] = table
 	}
-
-	encoded, err := toml.Marshal(out)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(s.path, encoded, 0644)
+	return toml.Marshal(out)
 }
 
 // Resolution is the outcome of resolving a setting's effective value across
@@ -256,7 +275,7 @@ type Resolution struct {
 // skipped, as the running CLI ignores it.
 //
 // Only Local, Project, and Global are scopes the TUI/`config set` can write
-// to — a value sourced from the project defaults.toml is still reported as
+// to — a value sourced from the template defaults is still reported as
 // IsDefault (nothing you can override with `config set` is actually
 // setting it).
 func Resolve(key string, projectRoot string, branch string) (Resolution, error) {
@@ -284,7 +303,8 @@ func Resolve(key string, projectRoot string, branch string) (Resolution, error) 
 		return res, nil
 	}
 	if projectRoot != "" {
-		if v, ok := projectDefaultsFile(projectRoot, branch)[key]; ok {
+		layer, _ := DefaultsLayer(projectRoot, branch)
+		if v, ok := layer[key]; ok {
 			return Resolution{Value: normalizeValue(v), IsDefault: true}, nil
 		}
 	}
@@ -309,19 +329,19 @@ func projectDefaultsFile(projectRoot string, branch string) map[string]any {
 	return values
 }
 
-// ProjectDefaultsFile is projectDefaultsFile's exported, value-normalized
-// form — used by `config list defaults`/`config list all` to show this
-// layer directly. It's its own resolution layer between the project's
-// jcore.toml and the global scope (see Resolve), but unlike Global/
-// Project/Local it's not a Store `config set`/the TUI can write to, so it
-// only needs a read path.
-func ProjectDefaultsFile(projectRoot string, branch string) map[string]any {
-	raw := projectDefaultsFile(projectRoot, branch)
+// ProjectDefaultsFile returns the project's template defaults layer (see
+// DefaultsLayer), value-normalized, and where it comes from — used by
+// `config list defaults`/`config list all` to show this layer directly.
+// It's its own resolution layer between the global scope and the schema
+// defaults (see Resolve), but unlike Global/Project/Local it's not a Store
+// `config set`/the TUI can write to, so it only needs a read path.
+func ProjectDefaultsFile(projectRoot string, branch string) (map[string]any, string) {
+	raw, source := DefaultsLayer(projectRoot, branch)
 	out := make(map[string]any, len(raw))
 	for k, v := range raw {
 		out[k] = normalizeValue(v)
 	}
-	return out
+	return out, source
 }
 
 // LoadTOMLWithBranchOverlay reads path (a TOML file) and returns its

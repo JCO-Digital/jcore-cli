@@ -512,52 +512,22 @@ func searchReplaceArgs(from, to string) []string {
 	}
 }
 
-// getDBCredentials resolves the database credentials from viper or .env.
+// getDBCredentials resolves the database credentials: a configured wpDb*
+// setting, else the generated .env (which a legacy env-values.toml may have
+// seeded), else the setting's default.
 func getDBCredentials(projectDir string) (user, password, name string) {
-	user = viper.GetString("wpDbUser")
-	password = viper.GetString("wpDbPassword")
-	name = viper.GetString("wpDbName")
-
-	if user == "" || password == "" || name == "" {
-		envPath := filepath.Join(projectDir, ".env")
-		if content, err := os.ReadFile(envPath); err == nil {
-			lines := strings.Split(string(content), "\n")
-			for _, line := range lines {
-				line = strings.TrimSpace(line)
-				if line == "" || strings.HasPrefix(line, "#") {
-					continue
-				}
-				parts := strings.SplitN(line, "=", 2)
-				if len(parts) == 2 {
-					k := strings.TrimSpace(parts[0])
-					v := strings.Trim(strings.TrimSpace(parts[1]), "\"")
-					switch k {
-					case "WP_DB_USER":
-						if user == "" {
-							user = v
-						}
-					case "WP_DB_PASSWORD":
-						if password == "" {
-							password = v
-						}
-					case "WP_DB_NAME":
-						if name == "" {
-							name = v
-						}
-					}
-				}
-			}
+	env := readEnvFile(filepath.Join(projectDir, ".env"))
+	pick := func(envName, setting string) string {
+		if v := viper.GetString(setting); v != "" && settingConfigured(setting) {
+			return v
 		}
+		if v := env[envName]; v != "" {
+			return v
+		}
+		if v := viper.GetString(setting); v != "" {
+			return v
+		}
+		return "wordpress"
 	}
-
-	if user == "" {
-		user = "wordpress"
-	}
-	if password == "" {
-		password = "wordpress"
-	}
-	if name == "" {
-		name = "wordpress"
-	}
-	return user, password, name
+	return pick("WP_DB_USER", "wpDbUser"), pick("WP_DB_PASSWORD", "wpDbPassword"), pick("WP_DB_NAME", "wpDbName")
 }

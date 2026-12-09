@@ -130,6 +130,9 @@ var Settings = []SettingDef{
 	{Key: "wpDebugDisplay", Type: TypeBool, Default: true, Category: "WordPress", ScopeClass: ClassShared, Description: "Enable WP_DEBUG_DISPLAY."},
 	{Key: "objectCache", Type: TypeBool, Default: true, Category: "WordPress", ScopeClass: ClassShared, Description: "Use the Redis object cache drop-in from the SpinupWP plugin, as on production, when the project has that plugin."},
 	{Key: "multiSite", Type: TypeBool, Default: false, Category: "WordPress", Description: "The site is a subdomain multisite network: adds the multisite constants to wp-config.php."},
+	{Key: "wpAdminUser", Type: TypeString, Default: "admin", Category: "WordPress", ScopeClass: ClassShared, Description: "Admin user created when a fresh local site is installed."},
+	{Key: "wpAdminEmail", Type: TypeString, Default: "developer@jco.fi", Category: "WordPress", ScopeClass: ClassShared, Description: "Admin email of a freshly installed local site."},
+	{Key: "wpAdminPassword", Type: TypeString, Default: "wordpress", Category: "WordPress", ScopeClass: ClassShared, Sensitive: true, Description: "Admin password of a freshly installed local site."},
 	{Key: "mounts", Type: TypeStringSlice, Category: "WordPress", Description: "Extra bind mounts for the wordpress and web containers, as \"./source:/target\" with the source relative to the project root."},
 	{Key: "mediaPullLegacy", Type: TypeBool, Default: false, Category: "WordPress", Description: "Deprecated: use the project's legacy in-container script (importmedia) for pulling media."},
 	{Key: "xdebugPort", Type: TypeInt, Default: 9003, Category: "WordPress", ScopeClass: ClassPersonal, Description: "Port Xdebug connects back to the IDE on. Give concurrently debugged projects different ports."},
@@ -139,9 +142,10 @@ var Settings = []SettingDef{
 	{Key: "dbPrefix", Type: TypeString, Default: "wp_", Category: "Database", Description: "Database table prefix."},
 	{Key: "dbExclude", Type: TypeStringSlice, Category: "Database", Description: "Database tables excluded when pulling/pushing."},
 	{Key: "dbPullLegacy", Type: TypeBool, Default: false, Category: "Database", Description: "Deprecated: use the project's legacy in-container script (importdb) for pulling database."},
-	{Key: "wpDbName", Type: TypeString, Category: "Database", Description: "Name of the local database (the db container's, and wp-config.php's)."},
-	{Key: "wpDbUser", Type: TypeString, Category: "Database", Description: "User of the local database."},
-	{Key: "wpDbPassword", Type: TypeString, Category: "Database", Sensitive: true, Description: "Password of the local database."},
+	{Key: "wpDbName", Type: TypeString, Default: "wordpress", Category: "Database", Description: "Name of the local database (the db container's, and wp-config.php's)."},
+	{Key: "wpDbUser", Type: TypeString, Default: "wordpress", Category: "Database", Description: "User of the local database."},
+	{Key: "wpDbPassword", Type: TypeString, Default: "wordpress", Category: "Database", Sensitive: true, Description: "Password of the local database."},
+	{Key: "dbCharset", Type: TypeString, Default: "utf8mb4", Category: "Database", Description: "Character set of a freshly created local wp-config.php."},
 
 	// Plugins
 	// "composer" is a deprecated third value jcore refuses to run most

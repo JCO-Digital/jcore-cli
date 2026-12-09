@@ -22,7 +22,7 @@ func TestLookup(t *testing.T) {
 func TestScopeClassification(t *testing.T) {
 	want := map[ScopeClass][]string{
 		ClassPersonal: {"debug", "verbose", "logLevel", "mode", "projectDefault", "xdebugPort"},
-		ClassShared:   {"template", "install", "wpImage", "wpVersion", "wpDebug", "wpDebugLog", "wpDebugDisplay", "objectCache", "knockdPorts", "knockdTimeout", "pluginLocal"},
+		ClassShared:   {"template", "install", "wpImage", "wpVersion", "wpDebug", "wpDebugLog", "wpDebugDisplay", "objectCache", "knockdPorts", "knockdTimeout", "pluginLocal", "wpAdminUser", "wpAdminEmail", "wpAdminPassword"},
 	}
 	classified := map[string]bool{}
 	for class, keys := range want {
