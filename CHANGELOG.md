@@ -1,12 +1,6 @@
 # Changelog
 
-### v4.13.0-beta.2 (2026-12-04)
-
-#### Bug Fixes
-
-- project: require jcore 4.13.0-beta.1 for projects without defaults.toml (a52a73c)
-
-### v4.13.0-beta.1 (2026-12-04)
+## v4.13.0 (2026-12-09)
 
 #### Features
 
@@ -15,6 +9,7 @@
 
 #### Bug Fixes
 
+- project: require jcore 4.13.0-beta.1 for projects without defaults.toml (a52a73c)
 - tidy: drop the checksums of missing files (54c0fb1)
 
 ## v4.12.0 (2026-12-02)
