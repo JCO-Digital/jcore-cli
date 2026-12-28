@@ -1,5 +1,11 @@
 # Changelog
 
+## v4.14.0 (2026-12-28)
+
+#### Features
+
+- project: keep local sites from sending real mail (e2d7938)
+
 ## v4.13.0 (2026-12-09)
 
 #### Features
