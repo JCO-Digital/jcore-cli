@@ -129,6 +129,7 @@ var Settings = []SettingDef{
 	{Key: "wpDebugLog", Type: TypeBool, Default: false, Category: "WordPress", ScopeClass: ClassShared, Description: "Enable WP_DEBUG_LOG."},
 	{Key: "wpDebugDisplay", Type: TypeBool, Default: true, Category: "WordPress", ScopeClass: ClassShared, Description: "Enable WP_DEBUG_DISPLAY."},
 	{Key: "objectCache", Type: TypeBool, Default: true, Category: "WordPress", ScopeClass: ClassShared, Description: "Use the Redis object cache drop-in from the SpinupWP plugin, as on production, when the project has that plugin."},
+	{Key: "localMail", Type: TypeBool, Default: true, Category: "WordPress", ScopeClass: ClassShared, Description: "Keep local sites from sending real mail: mail goes to Mailpit, and plugins that send through a mail service don't load."},
 	{Key: "multiSite", Type: TypeBool, Default: false, Category: "WordPress", Description: "The site is a subdomain multisite network: adds the multisite constants to wp-config.php."},
 	{Key: "wpAdminUser", Type: TypeString, Default: "admin", Category: "WordPress", ScopeClass: ClassShared, Description: "Admin user created when a fresh local site is installed."},
 	{Key: "wpAdminEmail", Type: TypeString, Default: "developer@jco.fi", Category: "WordPress", ScopeClass: ClassShared, Description: "Admin email of a freshly installed local site."},
@@ -158,6 +159,7 @@ var Settings = []SettingDef{
 	{Key: "pluginGit", Type: TypeStringSlice, Category: "Plugins", Description: "Plugins installed from their own git repository."},
 	{Key: "pluginPullLegacy", Type: TypeBool, Default: false, Category: "Plugins", Description: "Deprecated: use the project's legacy in-container script (importplugins) for pulling plugins."},
 	{Key: "pluginLocal", Type: TypeStringSlice, Category: "Plugins", ScopeClass: ClassShared, Description: "Plugins only used locally (e.g. development tools), installed and activated after pulling plugins or the database."},
+	{Key: "pluginLocalDisable", Type: TypeStringSlice, Category: "Plugins", ScopeClass: ClassShared, Description: "Plugins, by folder name, that never load locally, on top of the ones localMail turns off."},
 
 	// Deployment
 	{Key: "remoteHost", Type: TypeString, Category: "Deployment", Description: "SSH host of the remote/production server."},

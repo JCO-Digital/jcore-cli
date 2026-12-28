@@ -45,6 +45,7 @@ A setting in a file it doesn't belong in is ignored, with a warning that says ho
 | `knockdPorts`      | shared   | string  | `""`                                      | Port knocking sequence before SSH connections (e.g. `7000,8000:udp,9000`).                            |
 | `knockdTimeout`    | shared   | number  | `60`                                      | Timeout in seconds to assume knocked port remains open.                                               |
 | `localDomain`      | project  | string  | `""`                                      | The domain used for local development.                                                                |
+| `localMail`        | shared   | boolean | `true`                                    | Keep local sites from sending real mail: mail goes to Mailpit, and plugins that send through a mail service (Mailgun, SMTP2GO, WP Mail SMTP and so on) don't load. |
 | `logLevel`         | personal | number  | `2`                                       | Logging verbosity (0: error, 1: warn, 2: info, 3: verbose, 4: debug).                                 |
 | `mediaPullLegacy`  | project  | boolean | `false`                                   | Deprecated: use the legacy in-container script (`importmedia`) for pulling media.                     |
 | `mode`             | personal | string  | `"foreground"`                            | Docker run mode (`foreground` or `background`).                                                       |
@@ -56,6 +57,7 @@ A setting in a file it doesn't belong in is ignored, with a warning that says ho
 | `pluginGit`        | project  | array   | `[]`                                      | Plugins to be managed via Git submodules.                                                             |
 | `pluginInstall`    | project  | string  | `"remote"`                                | Plugin installation mode (`remote` or `local`).                                                       |
 | `pluginLocal`      | shared   | array   | `[]`                                      | Plugins only used locally (e.g. development tools), installed and activated after pulling plugins or the database. |
+| `pluginLocalDisable` | shared   | array   | `[]`                                      | Plugins, by folder name, that never load locally, on top of the ones `localMail` turns off.           |
 | `pluginPullLegacy` | project  | boolean | `false`                                   | Deprecated: use the legacy in-container script (`importplugins`) for pulling plugins.                 |
 | `projectDefault`   | personal | string  | `"git@github.com:JCO-Digital/{name}.git"` | Default Git URL pattern for cloning.                                                                  |
 | `projectName`      | project  | string  | `""`                                      | Name of the project.                                                                                  |

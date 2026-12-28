@@ -10,7 +10,8 @@ import (
 // FinalizeProject writes the generated files whose content depends on
 // settings that can change between runs (remote domain, debug mode): the
 // container entrypoints, scripts and nginx config in .jcore/config (see
-// WriteRuntimeConfig), and php.ini's rendered copy.
+// WriteRuntimeConfig), the must-use plugin for local sites (see
+// WriteLocalMuPlugin), and php.ini's rendered copy.
 func FinalizeProject(projectDir string) error {
 	data := CurrentTemplateData()
 
@@ -23,6 +24,14 @@ func FinalizeProject(projectDir string) error {
 		return err
 	}
 	for _, notice := range runtimeConfigNotices(rc, compose) {
+		fmt.Println(notice)
+	}
+
+	notice, err := WriteLocalMuPlugin(projectDir)
+	if err != nil {
+		return fmt.Errorf("writing %s: %w", LocalMuPluginFile, err)
+	}
+	if notice != "" {
 		fmt.Println(notice)
 	}
 

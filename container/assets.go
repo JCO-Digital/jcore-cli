@@ -24,6 +24,13 @@ var ComposeFile []byte
 //go:embed all:runtime
 var RuntimeAssets embed.FS
 
+// LocalMuPlugin is the must-use plugin for local sites, a Go template.
+// jcore writes it into the project on every start and pull (see
+// project.WriteLocalMuPlugin).
+//
+//go:embed local/jcore-local.php.tmpl
+var LocalMuPlugin []byte
+
 // TemplateAssets holds the project templates
 //
 //go:embed all:templates
