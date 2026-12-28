@@ -94,7 +94,7 @@ services:
 
   # Mail catcher (Mailpit), served by the JCore proxy at
   # http://mail.${LOCAL_DOMAIN}. The service keeps its old "mailhog" name,
-  # which the WordPress image uses as its SMTP host.
+  # which the generated jcore-local.php mu-plugin uses as its SMTP host.
   mailhog:
     image: "axllent/mailpit:v1"
 

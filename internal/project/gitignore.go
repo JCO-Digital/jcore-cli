@@ -24,10 +24,12 @@ var generatedPaths = []generatedPath{
 	{"/" + GeneratedComposeFile, GeneratedComposeFile},
 	{"/.jcore/", ".jcore/compose.proxy.yml"},
 	{".env", ".env"},
+	{"/" + LocalMuPluginFile, LocalMuPluginFile},
 }
 
 // EnsureGeneratedFilesIgnored makes sure the project's git repository
-// ignores the files jcore generates (compose.jcore.yml, .jcore/ and .env),
+// ignores the files jcore generates (compose.jcore.yml, .jcore/, .env and
+// the local must-use plugin),
 // appending the missing patterns to .gitignore, and returns notices about
 // what it did. Projects older than a generated file don't ignore it yet.
 //

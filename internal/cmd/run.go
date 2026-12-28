@@ -299,9 +299,8 @@ If no target is specified, it defaults to pulling the database and plugins.`,
 			}
 		}
 
-		fmt.Println("Finalizing project configuration...")
-		if err := project.GenerateEnvFile(projectDir); err != nil {
-			fmt.Printf("Error generating .env file: %v\n", err)
+		if err := preparePull(projectDir); err != nil {
+			fmt.Printf("Error: %v\n", err)
 			return
 		}
 
@@ -342,6 +341,24 @@ If no target is specified, it defaults to pulling the database and plugins.`,
 			}
 		}
 	},
+}
+
+// preparePull writes the generated files a pull depends on. The local
+// must-use plugin has to be in place before production's plugins and
+// database are, or the site could send real mail with them.
+func preparePull(projectDir string) error {
+	fmt.Println("Finalizing project configuration...")
+	if err := project.GenerateEnvFile(projectDir); err != nil {
+		return fmt.Errorf("generating .env file: %w", err)
+	}
+	notice, err := project.WriteLocalMuPlugin(projectDir)
+	if err != nil {
+		return fmt.Errorf("writing %s: %w", project.LocalMuPluginFile, err)
+	}
+	if notice != "" {
+		fmt.Println(notice)
+	}
+	return nil
 }
 
 // runCmd represents the run command

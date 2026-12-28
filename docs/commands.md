@@ -158,8 +158,15 @@ Starts the WordPress environment for the current project.
   instead of the generated file, with a warning, until the project has the
   `mounts` setting or a `compose.override.yml`. It's never deleted
   automatically (see `tidy`).
+- Writes `wp-content/mu-plugins/jcore-local.php`, a must-use plugin that
+  sends the site's mail to Mailpit and keeps mail service plugins from
+  loading (the `localMail` setting), along with the plugins in
+  `pluginLocalDisable`. `jcore pull` writes it too, before pulling. It does
+  nothing outside a local environment, and a file of that name that jcore
+  didn't generate is left alone.
 - Makes sure git ignores the files jcore generates (`compose.jcore.yml`,
-  `.jcore/` and `.env`), adding any missing ones to `.gitignore`. If one is
+  `.jcore/`, `.env` and `jcore-local.php`), adding any missing ones to
+  `.gitignore`. If one is
   already committed, it says how to untrack it.
 - Also parses the compose files itself and creates every path Docker would
   otherwise create as root the moment a container starts, leaving it
